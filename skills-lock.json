@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "skills": {
+    "unity-animation": {
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/unity/unity-animation/SKILL.md",
+      "computedHash": "1003656de7ec6be673282d5519b7693e0b0d45b448332a6504898360a4f2940f"
+    },
+    "unity-build-pipeline": {
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/unity/unity-build-pipeline/SKILL.md",
+      "computedHash": "5c48cba7c031b8e792d23d328784d1293c2decaa0cc17e67c724012cb55ad14e"
+    },
+    "unity-cli": {
+      "source": "unity-technologies/skills",
+      "sourceType": "github",
+      "skillPath": "skills/unity-cli/SKILL.md",
+      "computedHash": "cace9aafe5c4b7e325df57c47f69792e7abc2ebaf82cb23beefec37466f39ef7"
+    },
+    "unity-csharp-scripting": {
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/unity/unity-csharp-scripting/SKILL.md",
+      "computedHash": "4a27f889a63176dfe08e8c1638152d586bd132a55ac9ed4e98170590db6420bc"
+    },
+    "unity-input-system": {
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/unity/unity-input-system/SKILL.md",
+      "computedHash": "343554acf03dfc4057e59701a3797a74951b8592ae60abe24ccccb9884d3934b"
+    },
+    "unity-package-management": {
+      "source": "unity-technologies/skills",
+      "sourceType": "github",
+      "skillPath": "skills/unity-package-management/SKILL.md",
+      "computedHash": "09cc77995dd6e266145d6bd198c773b6e59fd6f0b8f554f87cc3661f55a45e89"
+    },
+    "unity-physics": {
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/unity/unity-physics/SKILL.md",
+      "computedHash": "e3c6cffdde846593062dd1aa405811499158098143df166e0906d4e8787d5c52"
+    }
+  }
+}

@@ -1,0 +1,700 @@
+{
+  "meta": {
+    "cache_dir": "D:\\nemesis_cache",
+    "device": "NVIDIA GeForce RTX 5060 Ti",
+    "device_total_vram_gb": 7.93,
+    "gemma_model": "C:\\models\\gemma-3-1b-pt",
+    "generated_utc": "2026-12-09T02:11:27.848565+00:00",
+    "git": {
+      "count": 21,
+      "dirty_files": [
+        " M .gitignore",
+        "?? .agents/",
+        "?? AGENTS.md",
+        "?? Adonis+Creed+Head.fbx",
+        "?? Assets/Models.meta",
+        "?? Assets/Models/",
+        "?? Assets/Scenes.meta",
+        "?? Assets/Scenes/",
+        "?? Assets/Screenshots.meta",
+        "?? Assets/Screenshots/",
+        "?? ProjectSettings/SceneTemplateSettings.json",
+        "?? actions-boxer.pdf",
+        "?? ai_training/",
+        "?? boxing_sim/",
+        "?? graphify-out/",
+        "?? movement-boxer.pdf",
+        "?? muscular-bodybuilder-boxing-fighter.zip",
+        "?? real-steel-hd-atom-model.zip",
+        "?? skills-lock.json",
+        "?? source_models/",
+        "?? unsloth_compiled_cache/"
+      ]
+    },
+    "python": "3.10.0",
+    "repo_root": "C:\\Users\\Kmai1\\Documents\\GitHub\\Nemesis",
+    "torch": "2.14.0+cu132"
+  },
+  "part_a_unity": {
+    "fbx_imported_as": "Assets/Models/Boxers/AdonisCreedHead.fbx",
+    "fbx_source": "C:\\Users\\Kmai1\\Documents\\GitHub\\Nemesis\\Adonis+Creed+Head.fbx",
+    "fighter_models": {
+      "ai": {
+        "facing": "Blender -Y == Unity +Z",
+        "format": "OBJ + MTL (skeleton rebuilt as a 22-bone humanoid armature)",
+        "height_m": 1.85,
+        "material": {
+          "base_color_texture": "AtAqAmBlt",
+          "name": "AtAqAmBlt",
+          "shader": "Standard",
+          "texture_size": "1024x1024"
+        },
+        "mesh": {
+          "renderer": "MeshRenderer (static OBJ mesh; 22-bone armature in source FBX)",
+          "rig_present": false,
+          "triangle_count": 6010,
+          "uv_channel_count": 1,
+          "uv_range_u": [
+            0.0018,
+            0.4991
+          ],
+          "uv_range_v": [
+            0.4999,
+            0.9978
+          ],
+          "vertex_count": 8775
+        },
+        "name": "AIFighterRealSteel",
+        "skeleton": {
+          "avatar_note": "Unity's humanoid validator rejects the model's rest pose: the fighter is authored in a boxing guard, not a T-pose. The bone names are already Humanoid-compatible, so re-exporting a T-pose variant would make the avatar Humanoid. A Generic avatar still drives the rig from script.",
+          "bone_count": 22,
+          "bone_names": [
+            "Hips",
+            "Spine",
+            "Chest",
+            "UpperChest",
+            "Neck",
+            "Head",
+            "LeftShoulder",
+            "LeftUpperArm",
+            "LeftLowerArm",
+            "LeftHand",
+            "RightShoulder",
+            "RightUpperArm",
+            "RightLowerArm",
+            "RightHand",
+            "LeftUpperLeg",
+            "LeftLowerLeg",
+            "LeftFoot",
+            "LeftToe",
+            "RightUpperLeg",
+            "RightLowerLeg",
+            "RightFoot",
+            "RightToe"
+          ],
+          "humanoid_mapping": "bone names match Unity's HumanBodyBones naming",
+          "root_bone": "Hips",
+          "unity_avatar": "valid=True, isHuman=False (Generic)"
+        },
+        "source_fbx": "source_models/ai_realsteel/source/source/skeleton (merge).fbx",
+        "source_zip": "real-steel-hd-atom-model.zip",
+        "unity_asset": "Assets/Models/Boxers/AIOBJ/AIFighterRealSteel.obj",
+        "world_bounds_m": {
+          "x": 0.96,
+          "y": 1.85,
+          "z": 1.02
+        }
+      },
+      "player": {
+        "facing": "Blender -Y == Unity +Z",
+        "format": "OBJ + MTL (see notes on the FBX UV problem)",
+        "height_m": 1.85,
+        "material": {
+          "base_color_texture": "gltf_embedded_0",
+          "name": "Material_0",
+          "shader": "Standard",
+          "texture_size": "2048x2048"
+        },
+        "mesh": {
+          "renderer": "MeshRenderer (static mesh)",
+          "rig_present": false,
+          "triangle_count": 59568,
+          "uv_channel_count": 1,
+          "uv_range_u": [
+            0.001,
+            0.999
+          ],
+          "uv_range_v": [
+            0.001,
+            0.9955
+          ],
+          "vertex_count": 36994
+        },
+        "name": "PlayerBodybuilder",
+        "source_glb": "source_models/player_bodybuilder/source/model.glb",
+        "source_zip": "muscular-bodybuilder-boxing-fighter.zip",
+        "unity_asset": "Assets/Models/Boxers/PlayerOBJ/PlayerBodybuilder.obj",
+        "world_bounds_m": {
+          "x": 0.95,
+          "y": 1.85,
+          "z": 0.46
+        }
+      }
+    },
+    "fighter_preview_scene": {
+      "contents": [
+        "PlayerBodybuilder (OBJ) at x=-0.9",
+        "AIFighterRealSteel (OBJ) at x=+0.9",
+        "RingFloor (scaled plane)",
+        "Key Light (directional 1.5)",
+        "Fill Light (directional 0.55)",
+        "Main Camera (40 FOV, 3/4 angle)"
+      ],
+      "path": "Assets/Scenes/Phase1_FighterPreview.unity",
+      "screenshot": "Assets/Screenshots/phase1_fighters_final.png",
+      "unity_console_errors": 0
+    },
+    "materials": [
+      "M_MED_InspireSpell_Head",
+      "M_MED_InspireSpell_Eyes"
+    ],
+    "mesh": {
+      "bindposes": 0,
+      "blendshape_count": 76,
+      "bone_weights": 0,
+      "bones": 0,
+      "renderer": "SkinnedMeshRenderer (no skeleton bound)",
+      "rig_present": false,
+      "submesh_count": 2,
+      "vertex_count": 4061
+    },
+    "notes": [
+      "The source FBX is a head-only asset: there is no Body mesh, so the expected Body/Head/Eyes material set is actually Head+Eyes only.",
+      "The FBX carried a 100x file scale (20 m wide head); the import globalScale was set to 0.01 so the head is 0.21 x 0.22 x 0.30 m.",
+      "76 ARKit-style facial blendshapes are present and verified.",
+      "Face direction verified with the 'jawFwd' blendshape: the jaw moves toward -Z, so the face points -Z and the camera sits on that side.",
+      "Triangle winding is outward (signed volume positive, cross(b-a,c-a) inward = Unity's clockwise front faces).",
+      "The renderer is a SkinnedMeshRenderer with 0 bones and no root bone, so no Humanoid/Generic rig is bound yet - mesh + blendshapes only.",
+      "Player model: muscular-bodybuilder-boxing-fighter (model.glb, 1 mesh, 36,898 verts / 59,568 tris, no rig). Scaled to 1.85 m, feet on the ground, centred on the origin.",
+      "AI model: real-steel-hd-atom-model. The source FBX had NO bones, no skin and no animation - just 22 rigid body meshes on a 29-node EMPTY hierarchy. That hierarchy was rebuilt as a 22-bone humanoid armature (Hips/Spine/Chest/UpperChest/Neck/Head + arms and legs), each part bound with a 100% vertex group to its own bone, and the parts merged into a single skinned mesh (8,645 verts preserved exactly, 0 unmatched).",
+      "TEXTURE BUG (found and fixed): the zip's standalone textures/gltf_embedded_0.jpeg (2.29 MB) is a DIFFERENT image from the JPEG actually embedded in model.glb (874 KB). Both are 2048x2048 but have different UV layouts, so binding the standalone file made the player render as a scrambled atlas. The GLB's embedded copy is the one the mesh UVs were authored against; it is now the one shipped.",
+      "Unity's FBX importer mis-read Blender's ByPolygonVertex UV layer on the player (178,704 polygon corners; Unity split only 94 vertices at UV seams instead of the expected hundreds). Both fighters are therefore delivered as OBJ + MTL, which stores UVs explicitly per face corner.",
+      "The AI's world bounds are 0.96 x 1.85 x 1.02 m with the feet exactly on y=0; the player's are 0.95 x 1.85 x 0.46 m.",
+      "Both models face Blender -Y, which the FBX/OBJ axis conversion maps to Unity +Z. Verified with a heel-to-toe direction measurement on both models, not by eyeballing a render.",
+      "The old boxer_model.zip and its extracted Assets/Models/Boxers/boxer_model tree were deleted at the user's request; the raw sources for the two new models live in source_models/ (outside Assets/ so Unity does not import them as assets)."
+    ],
+    "preview_scene": "Assets/Scenes/Phase1_BoxerPreview.unity",
+    "render_pipeline": "builtin",
+    "unity_version": "6000.6.10f1"
+  },
+  "part_b_gemma3_qlora": {
+    "alignment": {
+      "all_labels_are_red_act": true,
+      "per_row": [
+        {
+          "row": 0,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 1,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 2,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 3,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 4,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 5,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 6,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 7,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 8,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 9,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 10,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 11,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 12,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 13,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 14,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        },
+        {
+          "row": 15,
+          "shifted_label_positions": 42,
+          "supervised_positions": 42
+        }
+      ],
+      "red_act_gemma_id_range": [
+        6,
+        26
+      ],
+      "rows_checked": 16,
+      "supervised_label_tokens": 672,
+      "tokenizer_checks": [
+        {
+          "gemma_id": 6,
+          "token": "<unused0>"
+        },
+        {
+          "gemma_id": 26,
+          "token": "<unused20>"
+        },
+        {
+          "gemma_id": 68,
+          "token": "<unused62>"
+        }
+      ],
+      "unused_gemma_id_range": [
+        6,
+        68
+      ]
+    },
+    "device": "NVIDIA GeForce RTX 5060 Ti",
+    "gradient_isolation": {
+      "control_delta_all_exactly_zero": true,
+      "control_delta_l2": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "control_token_ids": [
+        1437,
+        3,
+        979,
+        130075,
+        98296
+      ],
+      "control_tokens": [
+        "the",
+        "boxer",
+        "round",
+        "punch",
+        "boxing"
+      ],
+      "grad": {
+        "delta_grad_shape": [
+          63,
+          1152
+        ],
+        "grad_norm_mean": 2.0228307247161865,
+        "rows_total": 63,
+        "rows_with_nonzero_grad": 63
+      },
+      "target_delta_l2_max": 0.050619304180145264,
+      "target_delta_l2_mean": 0.03341149538755417,
+      "target_rows_moved": 63,
+      "target_rows_total": 63
+    },
+    "latency": {
+      "batch_size": 1,
+      "cache_len_256": {
+        "cache_len": 256,
+        "max_ms": 277.2694000013871,
+        "mean_ms": 212.93572200003837,
+        "min_ms": 194.3543999987014,
+        "p50_ms": 210.39230000315,
+        "p95_ms": 240.54900000191992
+      },
+      "cache_len_380": {
+        "cache_len": 380,
+        "max_ms": 219.2746000000625,
+        "mean_ms": 101.9063559998176,
+        "min_ms": 90.25109999856795,
+        "p50_ms": 95.60439999768278,
+        "p95_ms": 164.03209999771207
+      },
+      "new_tokens": 9,
+      "runs": 50
+    },
+    "peft": {
+      "lora": {
+        "alpha": 32,
+        "r": 16
+      },
+      "lora_tensors": 364,
+      "modules_to_save": null,
+      "peft_version": "0.21.2",
+      "tie_word_embeddings": true,
+      "trainable_tensors": 365,
+      "trainable_token_indices_count": 63,
+      "trainable_token_indices_supported": true,
+      "trainable_token_tensors": 1,
+      "transformers_version": "5.17.0"
+    },
+    "training": {
+      "batch_size": 1,
+      "loss_decrease": 21.57773756980896,
+      "loss_decreased": true,
+      "loss_first": 24.258975982666016,
+      "loss_last": 2.6812384128570557,
+      "losses": [
+        24.258975982666016,
+        17.678791046142578,
+        12.718241691589355,
+        8.034133911132812,
+        6.4334845542907715,
+        4.2440972328186035,
+        3.4712612628936768,
+        3.2732064723968506,
+        2.7949154376983643,
+        2.6812384128570557
+      ],
+      "lr": 0.0002,
+      "peak_vram_gb": 3.885016918182373,
+      "per_step": [
+        {
+          "loss": 24.258975982666016,
+          "peak_vram_gb": 3.7847766876220703,
+          "step": 1
+        },
+        {
+          "loss": 17.678791046142578,
+          "peak_vram_gb": 3.8812198638916016,
+          "step": 2
+        },
+        {
+          "loss": 12.718241691589355,
+          "peak_vram_gb": 3.882256507873535,
+          "step": 3
+        },
+        {
+          "loss": 8.034133911132812,
+          "peak_vram_gb": 3.882256507873535,
+          "step": 4
+        },
+        {
+          "loss": 6.4334845542907715,
+          "peak_vram_gb": 3.882256507873535,
+          "step": 5
+        },
+        {
+          "loss": 4.2440972328186035,
+          "peak_vram_gb": 3.882256507873535,
+          "step": 6
+        },
+        {
+          "loss": 3.4712612628936768,
+          "peak_vram_gb": 3.885016918182373,
+          "step": 7
+        },
+        {
+          "loss": 3.2732064723968506,
+          "peak_vram_gb": 3.885016918182373,
+          "step": 8
+        },
+        {
+          "loss": 2.7949154376983643,
+          "peak_vram_gb": 3.885016918182373,
+          "step": 9
+        },
+        {
+          "loss": 2.6812384128570557,
+          "peak_vram_gb": 3.885016918182373,
+          "step": 10
+        }
+      ],
+      "steps": 10
+    }
+  },
+  "part_c_evaluation": {
+    "best_val_loss": 1.1708605650647048,
+    "checkpoint": "C:\\Users\\Kmai1\\Documents\\GitHub\\Nemesis\\ai_training\\checkpoints\\mini_transformer_best.pt",
+    "checkpoint_epoch": 3,
+    "closed_loop": {
+      "adaptive_counter_accuracy_lift": 0.1852272727272727,
+      "adaptive_counter_accuracy_turns_0_10": 0.056818181818181816,
+      "adaptive_counter_accuracy_turns_20_41": 0.24204545454545454,
+      "adaptive_turns_0_10": 440,
+      "adaptive_turns_20_41": 880,
+      "avg_turns": 518.19375,
+      "bouts": 160,
+      "by_style": {
+        "STYLE_ADAPTIVE": {
+          "bouts": 40,
+          "red_win_rate": 0.675
+        },
+        "STYLE_COUNTER": {
+          "bouts": 40,
+          "red_win_rate": 0.675
+        },
+        "STYLE_OUTBOXER": {
+          "bouts": 40,
+          "red_win_rate": 0.6
+        },
+        "STYLE_SWARMER": {
+          "bouts": 40,
+          "red_win_rate": 1.0
+        }
+      },
+      "illegal_gated_committed": 0,
+      "illegal_gated_committed_rate": 0.0,
+      "ko_bouts": 62,
+      "red_win_rate": 0.7375,
+      "red_wins": 118,
+      "rs_low_turns": 45454,
+      "teacher_win_rate": 0.731,
+      "temperature": 0.3,
+      "wall_seconds": 2206.7,
+      "win_rate_delta_vs_teacher": 0.006500000000000061
+    },
+    "device": "NVIDIA GeForce RTX 5060 Ti",
+    "latency": {
+      "cpu": {
+        "context_tokens": 380,
+        "max_ms": 110.10760000499431,
+        "mean_ms": 75.33968350002397,
+        "min_ms": 66.22539999807486,
+        "p50_ms": 71.03769999957876,
+        "p95_ms": 91.23159999580821,
+        "runs": 200
+      },
+      "cuda": {
+        "context_tokens": 380,
+        "max_ms": 106.99639999802457,
+        "mean_ms": 23.56838650015561,
+        "min_ms": 14.62349999928847,
+        "p50_ms": 18.49909999873489,
+        "p95_ms": 46.97560000204248,
+        "runs": 200
+      }
+    },
+    "model_config": {
+      "d_ff": 640,
+      "d_model": 256,
+      "dropout": 0.1,
+      "max_seq_len": 384,
+      "n_heads": 8,
+      "n_layers": 6,
+      "rope_theta": 10000.0,
+      "tie_embeddings": false,
+      "vocab_size": 63
+    },
+    "offline": {
+      "test": {
+        "by_style": {
+          "STYLE_ADAPTIVE": {
+            "cross_entropy": 1.171841342295916,
+            "illegal_gated_rate_after_mask": 0.0,
+            "illegal_gated_rate_before_mask": 0.0,
+            "rs_low_positions": 69900,
+            "tokens": 230622,
+            "top1_accuracy": 0.527139648429031,
+            "top3_accuracy": 0.9377292712750736
+          },
+          "STYLE_COUNTER": {
+            "cross_entropy": 1.2342244036052554,
+            "illegal_gated_rate_after_mask": 0.0,
+            "illegal_gated_rate_before_mask": 0.0,
+            "rs_low_positions": 15568,
+            "tokens": 230748,
+            "top1_accuracy": 0.4503397645916758,
+            "top3_accuracy": 0.9583788375197185
+          },
+          "STYLE_OUTBOXER": {
+            "cross_entropy": 1.1442372620371197,
+            "illegal_gated_rate_after_mask": 0.0,
+            "illegal_gated_rate_before_mask": 0.0,
+            "rs_low_positions": 205701,
+            "tokens": 233520,
+            "top1_accuracy": 0.5813335046248715,
+            "top3_accuracy": 0.9460560123329907
+          },
+          "STYLE_SWARMER": {
+            "cross_entropy": 1.1065741907369218,
+            "illegal_gated_rate_after_mask": 0.0,
+            "illegal_gated_rate_before_mask": 0.0,
+            "rs_low_positions": 137494,
+            "tokens": 146538,
+            "top1_accuracy": 0.5464521148098104,
+            "top3_accuracy": 0.9552607514774325
+          }
+        },
+        "cross_entropy": 1.1699214409350829,
+        "illegal_gated_count_after_mask": 0,
+        "illegal_gated_count_before_mask": 0,
+        "illegal_gated_rate_after_mask": 0.0,
+        "illegal_gated_rate_before_mask": 0.0,
+        "rs_low_positions": 428663,
+        "supervised_tokens": 841428,
+        "top1_accuracy": 0.5244821898011476,
+        "top3_accuracy": 0.9487561621434039,
+        "windows": 20034
+      },
+      "val": {
+        "by_style": {
+          "STYLE_ADAPTIVE": {
+            "cross_entropy": 1.172995674962182,
+            "illegal_gated_rate_after_mask": 0.0,
+            "illegal_gated_rate_before_mask": 0.0,
+            "rs_low_positions": 69938,
+            "tokens": 236628,
+            "top1_accuracy": 0.5226811704447487,
+            "top3_accuracy": 0.9388195817908278
+          },
+          "STYLE_COUNTER": {
+            "cross_entropy": 1.2389310977522583,
+            "illegal_gated_rate_after_mask": 0.0,
+            "illegal_gated_rate_before_mask": 0.0,
+            "rs_low_positions": 16372,
+            "tokens": 229320,
+            "top1_accuracy": 0.44910605267748127,
+            "top3_accuracy": 0.9580106401534974
+          },
+          "STYLE_OUTBOXER": {
+            "cross_entropy": 1.1450552476012783,
+            "illegal_gated_rate_after_mask": 0.0,
+            "illegal_gated_rate_before_mask": 0.0,
+            "rs_low_positions": 206007,
+            "tokens": 235032,
+            "top1_accuracy": 0.5790445556349774,
+            "top3_accuracy": 0.946488137785493
+          },
+          "STYLE_SWARMER": {
+            "cross_entropy": 1.100086173205857,
+            "illegal_gated_rate_after_mask": 0.0,
+            "illegal_gated_rate_before_mask": 0.0,
+            "rs_low_positions": 133596,
+            "tokens": 142002,
+            "top1_accuracy": 0.548471148293686,
+            "top3_accuracy": 0.9564935705130914
+          }
+        },
+        "cross_entropy": 1.1708605471085458,
+        "illegal_gated_count_after_mask": 0,
+        "illegal_gated_count_before_mask": 0,
+        "illegal_gated_rate_after_mask": 0.0,
+        "illegal_gated_rate_before_mask": 0.0,
+        "rs_low_positions": 425913,
+        "supervised_tokens": 842982,
+        "top1_accuracy": 0.5227252776453115,
+        "top3_accuracy": 0.9491554979821634,
+        "windows": 20071
+      }
+    }
+  },
+  "part_c_training": {
+    "best_val_loss": 1.1708605650647048,
+    "checkpoint": "D:\\nemesis_cache\\mini_transformer\\mini_transformer_best.pt",
+    "device": "NVIDIA GeForce RTX 5060 Ti",
+    "epochs_run": 4,
+    "history": [
+      {
+        "epoch": 1,
+        "epoch_seconds": 357.6,
+        "lr": 0.00026663779368061484,
+        "train_loss": 1.338111404223429,
+        "val_loss": 1.201660097747676,
+        "val_top1": 0.5172150769530073,
+        "val_top3": 0.9411849837837581
+      },
+      {
+        "epoch": 2,
+        "epoch_seconds": 272.2,
+        "lr": 0.00016577497670223804,
+        "train_loss": 1.1938476394195998,
+        "val_loss": 1.1802432286374813,
+        "val_top1": 0.5207133722902743,
+        "val_top3": 0.9470724167301319
+      },
+      {
+        "epoch": 3,
+        "epoch_seconds": 271.2,
+        "lr": 5.9721664248867464e-05,
+        "train_loss": 1.180028821483902,
+        "val_loss": 1.1731554032987581,
+        "val_top1": 0.5223373690066929,
+        "val_top3": 0.9486726881475523
+      },
+      {
+        "epoch": 4,
+        "epoch_seconds": 272.1,
+        "lr": 1.5000005953678131e-05,
+        "train_loss": 1.1736430237101685,
+        "val_loss": 1.1708605650647048,
+        "val_top1": 0.5227359540298606,
+        "val_top3": 0.9491578705120631
+      }
+    ],
+    "model_config": {
+      "d_ff": 640,
+      "d_model": 256,
+      "dropout": 0.1,
+      "max_seq_len": 384,
+      "n_heads": 8,
+      "n_layers": 6,
+      "rope_theta": 10000.0,
+      "tie_embeddings": false,
+      "vocab_size": 63
+    },
+    "params": 4557568,
+    "stopped_early": false,
+    "train_config": {
+      "batch_size": 128,
+      "beta1": 0.9,
+      "beta2": 0.95,
+      "device": "cuda:0",
+      "ema_decay": 0.0,
+      "epochs": 4,
+      "eval_every": 1,
+      "grad_clip": 1.0,
+      "log_every": 200,
+      "lr": 0.0003,
+      "max_minutes": 20.0,
+      "min_lr_ratio": 0.05,
+      "num_workers": 2,
+      "seed": 1234,
+      "warmup_steps": 400,
+      "weight_decay": 0.1
+    }
+  }
+}

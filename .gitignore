@@ -94,6 +94,43 @@ crashlytics-build.properties
 # MCP for Unity (local package clone - exclude .git subfolder)
 /Packages/com.coplaydev.unity-mcp/.git/
 
+# AI training artefacts (Phase 1)
+ai_training/checkpoints/*.pt
+ai_training/logs/*.log
+ai_training/logs/
+ai_training/results/*.tmp
+ai_training/**/__pycache__/
+ai_training/.pytest_cache/
+*.tmp
+
+# Phase 2 Gemma 3 QLoRA adapters (LoRA + 63 trainable token rows, ~55 MB each)
+ai_training/checkpoints/gemma3_qlora/
+
+# The Phase 2 training log is a large transient artefact; the summary lives
+# in ai_training/results/phase2_training.json (which IS tracked).
+ai_training/results/phase2_train.log
+ai_training/results/phase2_full_train.log
+
+# Phase 2 full-epoch offline caches (transient per-run metric dumps).
+ai_training/results/phase2_offline_cache.json
+ai_training/results/phase2_full_offline_cache.json
+
+# Phase 3 GGUF + merged BF16 artefacts live on the D: drive and are referenced
+# by path (D:\MLops\nemesis_exports\...), never committed.
+*.gguf
+ai_training/results/phase3_train.log
+ai_training/results/phase3_*.log
+ai_training/results/phase3_offline_cache.json
+
+# Raw source model deliveries (large zips / source meshes). The processed
+# Unity-ready assets live in Assets/Models/Boxers/ and ARE tracked.
+source_models/**/*.zip
+source_models/**/*.blend
+source_models/**/*.fbx
+source_models/**/*.glb
+source_models/**/*.png
+source_models/**/*.jpeg
+
 # Unity Crash Recovery generated files
 /[Aa]ssets/_Recovery/
 /[Aa]ssets/_Recovery.meta
@@ -139,3 +176,46 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+./.freebuff
+/.freebuff
+
+# --- Phase 4: large generated artefacts (never commit these) ----------
+# Boxing dataset (multi-GB); vocab_map.json and debug_samples.txt stay tracked.
+boxing_sim/data/*.jsonl
+boxing_sim/data/*_offline_cache.json
+*_offline_cache.json
+
+# Trained weights, adapters and logs
+ai_training/checkpoints/
+*.pt
+*.pth
+*.gguf
+*.safetensors
+*.bin
+*.log
+
+# Tool caches
+unsloth_compiled_cache/
+graphify-out/
+*.zip
+
+# Unity generated folders (in addition to the Unity template above)
+/[Bb]uilds?/
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+*.csproj
+*.sln
+*.slnx
+
+# Secrets and local env files
+.env
+.env.*
+*.env
+secrets/
+*.pem
+*.key
+hf_token*
