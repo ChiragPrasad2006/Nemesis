@@ -30,6 +30,7 @@ namespace Nemesis.Boxing
         private int _round = 1;
         private int _ticksLeft = RingStateSerializer.TicksPerRound;
         private float _tickStart;
+        private float _requestStart;
         private float _phaseTimer;
         private int _pendingSeq = -1;
         private string _blueAction = "N_IDL";
@@ -163,7 +164,7 @@ namespace Nemesis.Boxing
 
             if (_phase == Phase.AwaitingRed)
             {
-                float elapsedMs = (Time.time - _tickStart) * 1000f;
+                float elapsedMs = (Time.time - _requestStart) * 1000f;
                 if (elapsedMs >= decisionTimeoutMs)
                 {
                     _statusLine = "AI timeout (" + elapsedMs.ToString("F0") + " ms)";
@@ -235,6 +236,7 @@ namespace Nemesis.Boxing
 
             if (aiClient != null && aiClient.IsConnected)
             {
+                _requestStart = Time.time;
                 _pendingSeq = aiClient.SendStep(_lastBlue, _lastObs, _lastObs[3], temperature);
                 _phase = Phase.AwaitingRed;
             }
@@ -255,7 +257,7 @@ namespace Nemesis.Boxing
 
             _lastBlue = events.resolvedBlue;
             _lastRed = events.resolvedRed;
-            _redTelegraph = red.State.windup != null;
+            _redTelegraph = !string.IsNullOrEmpty(red.State.windup);
 
             Animate(blue, events.resolvedBlue, events.blueStaggered, events.redStaggered);
             Animate(red, events.resolvedRed, events.redStaggered, events.blueStaggered);

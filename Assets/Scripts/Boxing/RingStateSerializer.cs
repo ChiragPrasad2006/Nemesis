@@ -63,7 +63,7 @@ namespace Nemesis.Boxing
                 bool flag;
                 switch (name)
                 {
-                    case "ST_BLUE_WINDUP": flag = blue.windup != null; break;
+                    case "ST_BLUE_WINDUP": flag = !string.IsNullOrEmpty(blue.windup); break;
                     case "ST_RED_CHAIN": flag = red.chainSeq.Count > 0 && BoxingActions.IsChainPrefix(red.chainSeq); break;
                     case "ST_BLUE_STAGGER": flag = blue.stagger > 0; break;
                     case "ST_BLUE_GUARD_LOW": flag = blue.guard < 30f; break;

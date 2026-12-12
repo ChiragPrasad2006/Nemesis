@@ -11,6 +11,7 @@ The default output folder is ``D:\\MLops\\nemesis_exports\\gguf``.
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 from pathlib import Path
 
@@ -47,18 +48,24 @@ def main() -> int:
             print(f"already present: {target}")
             continue
         print(f"downloading {remote} -> {target}")
-        path = hf_hub_download(repo_id=args.repo, filename=remote, local_dir=str(out.parent))
-        print(f"  ok {path}")
+        cached = Path(hf_hub_download(repo_id=args.repo, filename=remote))
+        shutil.copy2(cached, target)
+        print(f"  ok {target}")
 
     vocab = out / "vocab_map.json"
     if not vocab.exists():
         print("downloading vocab_map.json")
-        hf_hub_download(repo_id=args.repo, filename="vocab_map.json", local_dir=str(out))
+        cached = Path(hf_hub_download(repo_id=args.repo, filename="vocab_map.json"))
+        shutil.copy2(cached, vocab)
 
     if args.adapter:
         adapter_out = Path(args.adapter_out) if args.adapter_out else out.parent / "adapter"
+        adapter_out.mkdir(parents=True, exist_ok=True)
         print(f"downloading adapter -> {adapter_out}")
-        snapshot_download(repo_id=args.repo, allow_patterns=["adapter/*"], local_dir=str(adapter_out.parent))
+        cached_root = Path(snapshot_download(repo_id=args.repo, allow_patterns=["adapter/*"]))
+        for src in (cached_root / "adapter").iterdir():
+            if src.is_file():
+                shutil.copy2(src, adapter_out / src.name)
 
     print(f"done: {out}")
     return 0

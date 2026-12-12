@@ -81,7 +81,7 @@ namespace Nemesis.Boxing
             _twist = Mathf.MoveTowards(_twist, 0f, deltaTime * 4f);
             _duck = Mathf.MoveTowards(_duck, 0f, deltaTime * 3f);
             _hitFlash = Mathf.MoveTowards(_hitFlash, 0f, deltaTime * 3f);
-            _telegraph = Mathf.MoveTowards(_telegraph, state.windup != null ? 1f : 0f, deltaTime * 6f);
+            _telegraph = Mathf.MoveTowards(_telegraph, !string.IsNullOrEmpty(state.windup) ? 1f : 0f, deltaTime * 6f);
 
             float bob = Mathf.Sin(Time.time * 6f) * 0.01f;
             Vector3 offset = new Vector3(

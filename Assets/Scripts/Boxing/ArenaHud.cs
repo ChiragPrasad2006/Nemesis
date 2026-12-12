@@ -31,7 +31,7 @@ namespace Nemesis.Boxing
         {
             if (_match == null)
             {
-                _match = FindObjectOfType<MatchManager>();
+                _match = FindAnyObjectByType<MatchManager>();
                 if (_match != null && _roundText == null) Build();
             }
         }
@@ -39,6 +39,13 @@ namespace Nemesis.Boxing
         private void Build()
         {
             if (_roundText != null) return;
+            // Clear any saved/preview HUD children so repeated Bind() or Play Mode entry never stacks duplicates.
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                GameObject child = transform.GetChild(i).gameObject;
+                if (Application.isPlaying) Destroy(child);
+                else DestroyImmediate(child);
+            }
             _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             Canvas canvas = GetComponent<Canvas>();
@@ -209,13 +216,15 @@ namespace Nemesis.Boxing
             SetBar(_redGuard, _match.RedGuard / 100f);
 
             _roundText.text = "ROUND " + _match.Round + " / " + _match.Rounds;
-            float seconds = Mathf.Max(0f, _match.SecondsLeft);
-            _clockText.text = Mathf.Floor(seconds / 60f).ToString("0") + ":" + (seconds % 60f).ToString("00");
-            _clockText.color = seconds <= RingStateSerializer.LateSeconds ? new Color(1f, 0.4f, 0.35f) : Color.white;
+            int totalSeconds = Mathf.CeilToInt(Mathf.Max(0f, _match.SecondsLeft));
+            _clockText.text = (totalSeconds / 60) + ":" + (totalSeconds % 60).ToString("00");
+            _clockText.color = totalSeconds <= RingStateSerializer.LateSeconds ? new Color(1f, 0.4f, 0.35f) : Color.white;
             _styleText.text = "RED STYLE: " + _match.RedStyle.Replace("STYLE_", "") + "   (F1-F4)";
 
             string[] obs = _match.LastObs;
-            string obsLine = obs != null && obs.Length == 7 ? string.Join(" ", obs) : "waiting for first tick";
+            string obsLine = (obs != null && obs.Length == 7 && !string.IsNullOrEmpty(obs[0]))
+                ? string.Join(" ", obs)
+                : "waiting for first tick";
             _tokensText.text =
                 "OBS  " + obsLine + "\n" +
                 "BLUE " + _match.LastBlueAction + "   RED " + _match.LastRedAction +

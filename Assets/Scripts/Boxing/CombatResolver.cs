@@ -161,8 +161,8 @@ namespace Nemesis.Boxing
         {
             var ev = new TurnEvents { blueAction = blueAction, redAction = redAction };
 
-            bool bRelease = blue.windup != null;
-            bool rRelease = red.windup != null;
+            bool bRelease = !string.IsNullOrEmpty(blue.windup);
+            bool rRelease = !string.IsNullOrEmpty(red.windup);
             string bAct = bRelease ? blue.windup : blueAction;
             string rAct = rRelease ? red.windup : redAction;
             if (bRelease) blue.windup = null;
