@@ -13,16 +13,16 @@ Python environment: `D:\MLops\.venv\Scripts\python.exe`
 - **Combat Juice (VFX, Procedural Audio, Screen Feedback):**
   - `ImpactVfxController.cs`: yellow/white sparks on clean hits, blue metallic sparks on Red Atom hits, cyan shield flash on guard blocks, amber/red telegraph glow on heavy windups (`A_HKR`/`A_UPP`), and red screen-edge damage flash when Blue takes damage.
   - `BoxingAudioController.cs`: zero-asset procedural `AudioClip` cues (punch whoosh, thud, guard block, counter crack, round bell).
-- **Animations & `AnimatorController` Assets (`Assets/Animations/Boxers/`):**
-  - Built 24 animation states (`Idle`, `StepIn`, `StepOut`, `CircleL`, `CircleR`, `BackDash`, `PivotL`, `PivotR`, `CutIn`, `Jab`, `Cross`, `HookL`, `HookR`, `Uppercut`, `BodyShot`, `GuardHi`, `GuardLo`, `SlipL`, `SlipR`, `Duck`, `Feint`, `Windup`, `Hitstun`, `Knockdown`) for `RedAtom_Animator.controller`, `BlueBoxer_Animator.controller`, and `BlueFpp_Animator.controller`.
-  - **Model skinning finding:** Visual inspection of both `RedAtom_Rigged.fbx` and `BlueBoxer_Rigged.fbx` revealed broken auto-skinning weights (collapsed/exploded triangles sideways across the ring). Following the Phase 6 safeguard, both 3rd-person fighters use their clean original `.obj` meshes (`PlayerBodybuilder.obj` and `AIFighterRealSteel.obj`) normalized to `~1.8m` and driven by root-level `.anim` pose clips via `AnimatedBoxerVisuals` (`IBoxerVisuals`), guaranteeing zero mesh distortion and 100% distinct move silhouettes.
-  - Dedicated articulated First-Person Boxing Viewmodel (`BlueFppArms`) parented to `Main Camera` with sculpted muscular forearms, white wrist wraps, and padded Blue boxing gloves.
-- **First-Person (FPP) Camera & 3PP Toggle (`BoxerCameraController.cs`):**
-  - Default **FPP mode** on Play (`eyeHeight = 1.62m`, soft lock-on tracking Red Atom, `PlayerBody` layer culling Blue's 3rd-person mesh, `nearClipPlane = 0.03f`).
+- **Animations & True-FPP Rigged Fighters (`Assets/Animations/Boxers/`, `tools/blender/rebuild_phase6_rigs.py`):**
+  - Rebuilt both 22-bone skeletal rigs cleanly in Blender 5.3.1 (`D:\Blender\blender.exe`) with transforms applied in metric Z-up space before weight binding and anatomically gated limb weights (eliminating the earlier Y-up vs Z-up vertex mismatch and chest-arm artifacts).
+  - Blue uses `muscular-bodybuilder-boxing-fighter.zip` (`source/model.glb`, keeping his original red boxing gloves to clearly distinguish from Red Atom) split into `BlueBody` + `BlueHead` on the same 22-bone armature; Red uses `AIFighterRealSteel.obj` (`RedAtom_Rigged.fbx`).
+  - Extracted all 24 Blender-baked skeletal `.anim` clips (`Idle`, `StepIn`, `StepOut`, `CircleL`, `CircleR`, `BackDash`, `PivotL`, `PivotR`, `CutIn`, `Jab`, `Cross`, `HookL`, `HookR`, `Uppercut`, `BodyShot`, `GuardHi`, `GuardLo`, `SlipL`, `SlipR`, `Duck`, `Feint`, `Windup`, `Hitstun`, `Knockdown`) into `BlueBoxer_Animator.controller` and `RedAtom_Animator.controller`, driven through `AnimatedBoxerVisuals` (`IBoxerVisuals`).
+- **True First-Person (FPP) Camera & 3PP Toggle (`BoxerCameraController.cs`):**
+  - Default **FPP mode** on Play (`eyeHeight = 1.64m`, `fppForwardOffset = 0.09f`, `fppFov = 78f`, `nearClipPlane = 0.03f`), hiding ONLY `BlueHead` via the `PlayerBody` layer so you see Blue's real muscular shoulders, arms, torso, and red boxing gloves directly in First-Person (zero duplicate floating chest arms).
   - Physical FPP motion: idle bob, slip head roll/offset (`D_SLIP_L`/`D_SLIP_R`), eye-height drop (`D_DUCK`), FOV kicks (`M_DASH`, `A_HKR`, `A_UPP`), damped recoil & camera shake on hits.
   - Press **`V`** anytime to toggle smoothly between **FPP** and **3rd-Person Ring-Side** camera.
 - **Compact HUD (`ArenaHud.cs`):**
-  - Slimmed bottom panels so ring corners stay unobstructed; `planeDistance = 0.12f` ensures FPP gloves never clip in front of HUD text.
+  - Slimmed bottom panels so ring corners stay unobstructed; `planeDistance = 0.05f` ensures HUD text always renders crisply in front of the boxing gloves.
   - Keybind cheat-sheet minimized by default and toggled via **`H`**.
   - Live camera badge (`CAM: FPP / 3PP [V] Toggle`), FPP ring/corner danger banner (`R_BLUE_ROPE` / `R_BLUE_CORNER`), and flank arrows (`ANG_R_FLANK_L` / `ANG_R_FLANK_R`).
 
@@ -50,7 +50,7 @@ All numbers below are pulled directly from the measured reports in `ai_training/
 | `check_unity_project.py` (1,065 files) | **0 errors** (1 warning inside third-party `com.coplaydev.unity-mcp`) |
 | Play Mode FPP/3PP toggle (`BoxerCameraController`) | Pass (`IsFpp=True -> False -> True`, `fppArmsActive` & culling mask verified) |
 | Play Mode estimated FPS (`Phase6_NemesisArena.unity`) | **528.1 FPS** (Editor Play Mode, lightweight lighting) |
-| Screenshots | `Assets/Screenshots/phase6_fpp_combat.png`, `Assets/Screenshots/phase6_tpp_arena.png` |
+| Screenshots | `Assets/Screenshots/phase6_fpp_combat.png`, `Assets/Screenshots/phase6_tpp_arena.png`, `Assets/Screenshots/phase6_windows_live.png` |
 
 ---
 

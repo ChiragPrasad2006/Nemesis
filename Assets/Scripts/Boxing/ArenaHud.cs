@@ -62,7 +62,7 @@ namespace Nemesis.Boxing
             {
                 canvas.renderMode = RenderMode.ScreenSpaceCamera;
                 canvas.worldCamera = Camera.main;
-                canvas.planeDistance = 0.12f;
+                canvas.planeDistance = 0.05f;
             }
             else
             {

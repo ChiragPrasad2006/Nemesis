@@ -1,7 +1,8 @@
-// First-Person (FPP) boxer camera with 3rd-person Ring-Side toggle (V key).
-// FPP is default on Play: eye height ~1.62m, soft lock-on tracking Red Atom,
-// hides Blue's 3rd-person body via the PlayerBody layer, shows BlueFppArms,
-// and drives bob, slip roll, duck drop, FOV kicks, and hitstun shake.
+// True First-Person (FPP) boxer camera with 3rd-person Ring-Side toggle (V key).
+// FPP is default on Play: camera sits at Blue's brow/eye height (~1.62m) looking
+// out through Blue's real rigged body, shoulders, arms, and red boxing gloves.
+// Only BlueHead is on the PlayerBody layer (culled in FPP) so you see your real
+// muscular arms and gloves punch without any fake capsule arms or head clipping.
 using UnityEngine;
 
 namespace Nemesis.Boxing
@@ -11,16 +12,15 @@ namespace Nemesis.Boxing
     {
         public BoxerController blue;
         public BoxerController red;
-        public GameObject fppArmsRoot;
         public string playerBodyLayerName = "PlayerBody";
         public bool startInFpp = true;
 
         [Header("FPP Framing")]
-        public float eyeHeight = 1.62f;
-        public float lookTargetHeight = 1.42f;
-        public float fppFov = 64f;
+        public float eyeHeight = 1.64f;
+        public float lookTargetHeight = 1.28f;
+        public float fppFov = 78f;
         public float fppNearClip = 0.03f;
-        public float fppBackOffset = -0.10f;
+        public float fppForwardOffset = 0.09f;
 
         [Header("3rd-Person Ring-Side Framing")]
         public Vector3 tppPosition = new Vector3(0.9f, 2.05f, -5.6f);
@@ -73,11 +73,6 @@ namespace Nemesis.Boxing
             {
                 int bit = 1 << _playerBodyLayer;
                 _cam.cullingMask = fpp ? (_baseMask & ~bit) : (_baseMask | bit);
-            }
-
-            if (fppArmsRoot != null)
-            {
-                fppArmsRoot.SetActive(fpp);
             }
 
             _cam.nearClipPlane = fpp ? fppNearClip : 0.05f;
@@ -153,12 +148,12 @@ namespace Nemesis.Boxing
                 Vector3 forward = toRed.sqrMagnitude > 0.001f ? toRed.normalized : blue.transform.forward;
                 Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
 
-                float bobY = Mathf.Sin(Time.time * 5.2f) * 0.018f;
-                float bobX = Mathf.Cos(Time.time * 2.6f) * 0.010f;
+                float bobY = Mathf.Sin(Time.time * 5.2f) * 0.015f;
+                float bobX = Mathf.Cos(Time.time * 2.6f) * 0.008f;
 
                 fppPos = blue.transform.position
                     + Vector3.up * (eyeHeight + _duckOffset + bobY)
-                    + forward * fppBackOffset
+                    + forward * fppForwardOffset
                     + right * (_slipOffset + bobX);
 
                 Vector3 lookTarget = red.transform.position + Vector3.up * (lookTargetHeight + _duckOffset * 0.25f);
