@@ -1,6 +1,7 @@
 // Lightweight Canvas HUD: HP / stamina / guard bars, round and 90 s clock,
-// Red style, last action tokens, live AI RTT and a keybind cheat sheet.
-// The widget tree is built at runtime so the scene only needs one Canvas.
+// Red style, compact token/network strip, toggleable keybind cheat-sheet (H),
+// camera mode badge (FPP / 3PP [V]), FPP ring/corner/flank danger overlays,
+// and red screen-edge damage vignette flash.
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -13,14 +14,21 @@ namespace Nemesis.Boxing
         private RectTransform _blueHp, _blueStam, _blueGuard;
         private RectTransform _redHp, _redStam, _redGuard;
         private Text _roundText, _clockText, _styleText, _tokensText, _netText, _winnerText;
-        private Text _adaptText, _adaptStatusText;
+        private Text _adaptText, _adaptStatusText, _camBadgeText, _controlsHintText;
+        private GameObject _cheatSheetGo;
+        private Image _damageFlashImg;
+        private Image _ropeDangerBottom, _flankLeft, _flankRight;
+        private Text _ropeDangerText, _flankLeftText, _flankRightText;
 
+        private bool _showControls;
         private Font _font;
-        private static readonly Color PanelColor = new Color(0.04f, 0.05f, 0.07f, 0.78f);
-        private static readonly Color BlueColor = new Color(0.25f, 0.55f, 1f);
-        private static readonly Color RedColor = new Color(1f, 0.35f, 0.3f);
+
+        private static readonly Color PanelColor = new Color(0.04f, 0.05f, 0.08f, 0.72f);
+        private static readonly Color BlueColor = new Color(0.28f, 0.60f, 1f);
+        private static readonly Color RedColor = new Color(1f, 0.34f, 0.28f);
         private static readonly Color StaminaColor = new Color(1f, 0.82f, 0.25f);
-        private static readonly Color GuardColor = new Color(0.4f, 0.95f, 0.7f);
+        private static readonly Color GuardColor = new Color(0.38f, 0.94f, 0.72f);
+        private static readonly Color DangerColor = new Color(1f, 0.24f, 0.18f, 0.75f);
 
         public void Bind(MatchManager match)
         {
@@ -40,7 +48,6 @@ namespace Nemesis.Boxing
         private void Build()
         {
             if (_roundText != null) return;
-            // Clear any saved/preview HUD children so repeated Bind() or Play Mode entry never stacks duplicates.
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
                 GameObject child = transform.GetChild(i).gameObject;
@@ -55,7 +62,7 @@ namespace Nemesis.Boxing
             {
                 canvas.renderMode = RenderMode.ScreenSpaceCamera;
                 canvas.worldCamera = Camera.main;
-                canvas.planeDistance = 0.5f;
+                canvas.planeDistance = 0.12f;
             }
             else
             {
@@ -72,57 +79,111 @@ namespace Nemesis.Boxing
             RectTransform root = GetComponent<RectTransform>();
             if (root == null) root = gameObject.AddComponent<RectTransform>();
 
-            // Blue panel (top-left).
-            RectTransform bluePanel = Panel(root, "BluePanel", new Vector2(0, 1), new Vector2(20, -20), new Vector2(470, 160));
-            Label(bluePanel, "Name", "BLUE  (YOU)", 20, TextAnchor.UpperLeft, new Vector2(14, -10), new Vector2(440, 28), BlueColor);
-            _blueHp = CreateBar(bluePanel, "HP", 14, -44, 442, 22, BlueColor);
-            _blueStam = CreateBar(bluePanel, "STAM", 14, -80, 442, 22, StaminaColor);
-            _blueGuard = CreateBar(bluePanel, "GUARD", 14, -116, 442, 22, GuardColor);
+            // Full-screen damage flash overlay (behind HUD panels).
+            _damageFlashImg = FullEdgeOverlay(root, "DamageFlash", new Color(0.95f, 0.12f, 0.08f, 0f));
 
-            // Red panel (top-right).
-            RectTransform redPanel = Panel(root, "RedPanel", new Vector2(1, 1), new Vector2(-20, -20), new Vector2(470, 160));
-            Label(redPanel, "Name", "RED  (GEMMA 3 1B)", 20, TextAnchor.UpperRight, new Vector2(14, -10), new Vector2(440, 28), RedColor);
-            _redHp = CreateBar(redPanel, "HP", 14, -44, 442, 22, RedColor);
-            _redStam = CreateBar(redPanel, "STAM", 14, -80, 442, 22, StaminaColor);
-            _redGuard = CreateBar(redPanel, "GUARD", 14, -116, 442, 22, GuardColor);
+            // FPP Ring / Corner / Flank awareness indicators.
+            _ropeDangerBottom = EdgeStrip(root, "RopeDanger", new Vector2(0.5f, 0f), new Vector2(0, 6), new Vector2(720, 26), new Color(1f, 0.28f, 0.14f, 0.85f));
+            _ropeDangerText = Label(_ropeDangerBottom.rectTransform, "Txt", "BACK AGAINST ROPES", 15, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(720, 26), Color.white);
+            _ropeDangerBottom.gameObject.SetActive(false);
 
-            // Centre clock.
-            RectTransform clockPanel = Panel(root, "ClockPanel", new Vector2(0.5f, 1), new Vector2(0, -20), new Vector2(420, 90));
-            _roundText = Label(clockPanel, "Round", "ROUND 1 / 3", 24, TextAnchor.UpperCenter, new Vector2(10, -8), new Vector2(400, 30), Color.white);
-            _clockText = Label(clockPanel, "Clock", "1:30", 34, TextAnchor.UpperCenter, new Vector2(10, -36), new Vector2(400, 48), Color.white);
+            _flankLeft = EdgeStrip(root, "FlankLeft", new Vector2(0f, 0.5f), new Vector2(18, 0), new Vector2(44, 180), DangerColor);
+            _flankLeftText = Label(_flankLeft.rectTransform, "Txt", "<\nF\nL\nA\nN\nK", 16, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(44, 180), Color.white);
+            _flankLeft.gameObject.SetActive(false);
 
-            // Bottom-left: tokens + live link.
-            RectTransform infoPanel = Panel(root, "InfoPanel", new Vector2(0, 0), new Vector2(20, 20), new Vector2(680, 210));
-            _tokensText = Label(infoPanel, "Tokens", "", 16, TextAnchor.UpperLeft, new Vector2(16, -12), new Vector2(650, 100), Color.white);
-            _netText = Label(infoPanel, "Net", "", 16, TextAnchor.UpperLeft, new Vector2(16, -112), new Vector2(650, 46), Color.Lerp(Color.white, BlueColor, 0.5f));
+            _flankRight = EdgeStrip(root, "FlankRight", new Vector2(1f, 0.5f), new Vector2(-18, 0), new Vector2(44, 180), DangerColor);
+            _flankRightText = Label(_flankRight.rectTransform, "Txt", ">\nF\nL\nA\nN\nK", 16, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(44, 180), Color.white);
+            _flankRight.gameObject.SetActive(false);
 
-            // Bottom-centre: the post-battle adaptation trigger + live status.
-            RectTransform adaptPanel = Panel(root, "AdaptPanel", new Vector2(0.5f, 0), new Vector2(0, 20), new Vector2(460, 64));
-            _adaptText = Label(adaptPanel, "Adapt", "ADAPT AI (F9)", 18, TextAnchor.UpperCenter,
-                new Vector2(10, -8), new Vector2(440, 26), new Color(1f, 0.85f, 0.45f));
-            _adaptStatusText = Label(adaptPanel, "AdaptStatus", "", 15, TextAnchor.UpperCenter,
-                new Vector2(10, -36), new Vector2(440, 24), new Color(0.85f, 0.88f, 0.95f));
+            // Blue panel (top-left, compact).
+            RectTransform bluePanel = Panel(root, "BluePanel", new Vector2(0, 1), new Vector2(20, -18), new Vector2(440, 134));
+            Label(bluePanel, "Name", "BLUE  (YOU)", 18, TextAnchor.UpperLeft, new Vector2(14, -8), new Vector2(412, 24), BlueColor);
+            _blueHp = CreateBar(bluePanel, "HP", 14, -36, 412, 20, BlueColor);
+            _blueStam = CreateBar(bluePanel, "STAM", 14, -66, 412, 18, StaminaColor);
+            _blueGuard = CreateBar(bluePanel, "GUARD", 14, -94, 412, 18, GuardColor);
 
-            // Bottom-right: style + keybinds.
-            RectTransform keysPanel = Panel(root, "KeysPanel", new Vector2(1, 0), new Vector2(-20, 20), new Vector2(640, 230));
-            _styleText = Label(keysPanel, "Style", "RED STYLE: ADAPTIVE (F1-F4)", 16, TextAnchor.UpperRight, new Vector2(16, -10), new Vector2(608, 24), Color.white);
-            Label(keysPanel, "Cheat",
+            // Red panel (top-right, compact).
+            RectTransform redPanel = Panel(root, "RedPanel", new Vector2(1, 1), new Vector2(-20, -18), new Vector2(440, 134));
+            Label(redPanel, "Name", "RED  (GEMMA 3 1B)", 18, TextAnchor.UpperRight, new Vector2(14, -8), new Vector2(412, 24), RedColor);
+            _redHp = CreateBar(redPanel, "HP", 14, -36, 412, 20, RedColor);
+            _redStam = CreateBar(redPanel, "STAM", 14, -66, 412, 18, StaminaColor);
+            _redGuard = CreateBar(redPanel, "GUARD", 14, -94, 412, 18, GuardColor);
+
+            // Centre clock + camera badge.
+            RectTransform clockPanel = Panel(root, "ClockPanel", new Vector2(0.5f, 1), new Vector2(0, -18), new Vector2(360, 102));
+            _roundText = Label(clockPanel, "Round", "ROUND 1 / 3", 20, TextAnchor.UpperCenter, new Vector2(10, -6), new Vector2(340, 24), Color.white);
+            _clockText = Label(clockPanel, "Clock", "1:30", 32, TextAnchor.UpperCenter, new Vector2(10, -30), new Vector2(340, 40), Color.white);
+            _camBadgeText = Label(clockPanel, "CamBadge", "CAM: FPP   [V] Toggle", 14, TextAnchor.UpperCenter, new Vector2(10, -72), new Vector2(340, 22), new Color(0.75f, 0.88f, 1f));
+
+            // Bottom-left: compact tokens + live link (slim height, doesn't block ring corners).
+            RectTransform infoPanel = Panel(root, "InfoPanel", new Vector2(0, 0), new Vector2(20, 18), new Vector2(730, 82));
+            _tokensText = Label(infoPanel, "Tokens", "", 13, TextAnchor.UpperLeft, new Vector2(12, -8), new Vector2(706, 40), Color.white);
+            _netText = Label(infoPanel, "Net", "", 13, TextAnchor.UpperLeft, new Vector2(12, -52), new Vector2(706, 22), Color.Lerp(Color.white, BlueColor, 0.55f));
+
+            // Bottom-centre: compact post-battle adaptation badge.
+            RectTransform adaptPanel = Panel(root, "AdaptPanel", new Vector2(0.5f, 0), new Vector2(0, 18), new Vector2(380, 52));
+            _adaptText = Label(adaptPanel, "Adapt", "ADAPT AI (F9)", 15, TextAnchor.UpperCenter,
+                new Vector2(10, -6), new Vector2(360, 20), new Color(1f, 0.85f, 0.45f));
+            _adaptStatusText = Label(adaptPanel, "AdaptStatus", "ready", 12, TextAnchor.UpperCenter,
+                new Vector2(10, -28), new Vector2(360, 18), new Color(0.85f, 0.88f, 0.95f));
+
+            // Bottom-right: compact style/controls bar (cheat-sheet toggles via H).
+            RectTransform keysBar = Panel(root, "KeysBar", new Vector2(1, 0), new Vector2(-20, 18), new Vector2(440, 52));
+            _styleText = Label(keysBar, "Style", "RED STYLE: ADAPTIVE (F1-F4)", 14, TextAnchor.UpperRight, new Vector2(12, -6), new Vector2(416, 20), Color.white);
+            _controlsHintText = Label(keysBar, "Hint", "[H] Controls   [V] Cam   [R] Restart", 12, TextAnchor.UpperRight, new Vector2(12, -28), new Vector2(416, 18), new Color(0.78f, 0.84f, 0.94f));
+
+            // Collapsible cheat sheet (above bottom-right bar, hidden by default in FPP).
+            RectTransform cheatPanel = Panel(root, "CheatPanel", new Vector2(1, 0), new Vector2(-20, 78), new Vector2(480, 118));
+            Label(cheatPanel, "Cheat",
                 "W/S in-out  A/D circle  Shift+S dash  Q/E pivot\n" +
                 "LMB jab  RMB cross  1 hookL  2 hookR  3 uppercut  4 body\n" +
-                "Space high guard  Ctrl low guard  Z/X slip  C duck  F feint\n" +
-                "F1-F4 red style   F9 adapt AI   R restart",
-                14, TextAnchor.UpperRight, new Vector2(16, -40), new Vector2(608, 150),
-                new Color(0.85f, 0.88f, 0.95f));
+                "Space hi-guard  Ctrl lo-guard  Z/X slip  C duck  F feint\n" +
+                "F1-F4 style  F9 adapt  V camera  H toggle help  R restart",
+                13, TextAnchor.MiddleRight, new Vector2(12, -8), new Vector2(456, 102),
+                new Color(0.88f, 0.91f, 0.97f));
+            _cheatSheetGo = cheatPanel.gameObject;
+            _cheatSheetGo.SetActive(false);
 
             // Winner overlay (hidden until the bout ends).
-            _winnerText = Label(root, "Winner", "", 56, TextAnchor.MiddleCenter,
-                new Vector2(0, 0), new Vector2(0, 0), Color.white);
+            _winnerText = Label(root, "Winner", "", 54, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.zero, Color.white);
             RectTransform winRect = _winnerText.rectTransform;
             winRect.anchorMin = new Vector2(0.5f, 0.5f);
             winRect.anchorMax = new Vector2(0.5f, 0.5f);
             winRect.sizeDelta = new Vector2(1100, 100);
             winRect.anchoredPosition = Vector2.zero;
             _winnerText.gameObject.SetActive(false);
+        }
+
+        private Image FullEdgeOverlay(RectTransform parent, string name, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            var img = go.GetComponent<Image>();
+            img.color = color;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        private Image EdgeStrip(RectTransform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = anchor;
+            rect.anchorMax = anchor;
+            rect.pivot = anchor;
+            rect.anchoredPosition = pos;
+            rect.sizeDelta = size;
+            var img = go.GetComponent<Image>();
+            img.color = color;
+            img.raycastTarget = false;
+            return img;
         }
 
         private RectTransform Panel(RectTransform parent, string name, Vector2 anchor, Vector2 position, Vector2 size)
@@ -135,7 +196,9 @@ namespace Nemesis.Boxing
             rect.pivot = anchor;
             rect.sizeDelta = size;
             rect.anchoredPosition = position;
-            go.GetComponent<Image>().color = PanelColor;
+            var img = go.GetComponent<Image>();
+            img.color = PanelColor;
+            img.raycastTarget = false;
             return rect;
         }
 
@@ -158,6 +221,7 @@ namespace Nemesis.Boxing
             label.color = color;
             label.horizontalOverflow = HorizontalWrapMode.Wrap;
             label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.raycastTarget = false;
             return label;
         }
 
@@ -192,29 +256,35 @@ namespace Nemesis.Boxing
             fill.anchorMax = new Vector2(v, 1f);
         }
 
-        // Fills the HUD with a representative snapshot. Used by the editor
-        // screenshot pass, where no play-mode Update runs.
         public void ApplyPreviewValues()
         {
             if (_roundText == null) return;
             _roundText.text = "ROUND 1 / 3";
             _clockText.text = "1:27";
-            _styleText.text = "RED STYLE: ADAPTIVE   (F1-F4)";
+            _styleText.text = "RED STYLE: ADAPTIVE (F1-F4)";
+            bool isFpp = _match != null && _match.cameraController != null && _match.cameraController.IsFpp;
+            if (_camBadgeText != null) _camBadgeText.text = "CAM: " + (isFpp ? "FPP" : "3PP") + "   [V] Toggle";
             _tokensText.text =
                 "OBS  D_MID R_CENTER ANG_ALIGNED RS_HIGH ST_NEUTRAL HP_EVEN CLK_EARLY\n" +
                 "BLUE A_JAB   RED D_BLK_HI";
             _netText.text = "AI LINK ONLINE   RTT 6.4 ms   ctx 371/380   |   AI ready";
-            SetBar(_blueHp, 0.82f);
-            SetBar(_blueStam, 0.64f);
-            SetBar(_blueGuard, 0.9f);
-            SetBar(_redHp, 0.74f);
-            SetBar(_redStam, 0.71f);
-            SetBar(_redGuard, 0.88f);
+            SetBar(_blueHp, 0.88f);
+            SetBar(_blueStam, 0.72f);
+            SetBar(_blueGuard, 0.92f);
+            SetBar(_redHp, 0.79f);
+            SetBar(_redStam, 0.76f);
+            SetBar(_redGuard, 0.86f);
         }
 
         private void Update()
         {
             if (_match == null || _roundText == null) return;
+
+            if (Input.GetKeyDown(KeyCode.H))
+            {
+                _showControls = !_showControls;
+                if (_cheatSheetGo != null) _cheatSheetGo.SetActive(_showControls);
+            }
 
             SetBar(_blueHp, _match.BlueHp / 100f);
             SetBar(_blueStam, _match.BlueStamina / 100f);
@@ -227,7 +297,13 @@ namespace Nemesis.Boxing
             int totalSeconds = Mathf.CeilToInt(Mathf.Max(0f, _match.SecondsLeft));
             _clockText.text = (totalSeconds / 60) + ":" + (totalSeconds % 60).ToString("00");
             _clockText.color = totalSeconds <= RingStateSerializer.LateSeconds ? new Color(1f, 0.4f, 0.35f) : Color.white;
-            _styleText.text = "RED STYLE: " + _match.RedStyle.Replace("STYLE_", "") + "   (F1-F4)";
+            _styleText.text = "RED STYLE: " + _match.RedStyle.Replace("STYLE_", "") + " (F1-F4)";
+
+            bool isFpp = _match.cameraController != null && _match.cameraController.IsFpp;
+            if (_camBadgeText != null)
+            {
+                _camBadgeText.text = "CAM: " + (isFpp ? "FPP" : "3PP") + "   [V] Toggle";
+            }
 
             string[] obs = _match.LastObs;
             string obsLine = (obs != null && obs.Length == 7 && !string.IsNullOrEmpty(obs[0]))
@@ -248,12 +324,35 @@ namespace Nemesis.Boxing
                 "   |   " + _match.StatusLine;
             _netText.color = up ? Color.Lerp(Color.white, BlueColor, 0.6f) : new Color(1f, 0.5f, 0.45f);
 
+            // Damage vignette flash.
+            if (_damageFlashImg != null)
+            {
+                float flash = _match.vfx != null ? _match.vfx.DamageFlash : 0f;
+                _damageFlashImg.color = new Color(0.95f, 0.12f, 0.08f, flash * 0.28f);
+            }
+
+            // FPP Ring / Corner / Flank awareness indicators.
+            string ringTok = (obs != null && obs.Length > 1) ? obs[1] : "";
+            string angTok = (obs != null && obs.Length > 2) ? obs[2] : "";
+            bool ropeDanger = isFpp && (ringTok == "R_BLUE_ROPE" || ringTok == "R_BLUE_CORNER");
+            if (_ropeDangerBottom != null)
+            {
+                _ropeDangerBottom.gameObject.SetActive(ropeDanger);
+                if (ropeDanger && _ropeDangerText != null)
+                {
+                    _ropeDangerText.text = ringTok == "R_BLUE_CORNER"
+                        ? "TRAPPED IN CORNER — PIVOT / CIRCLE OUT"
+                        : "BACK AGAINST ROPES";
+                }
+            }
+            if (_flankLeft != null) _flankLeft.gameObject.SetActive(isFpp && angTok == "ANG_R_FLANK_L");
+            if (_flankRight != null) _flankRight.gameObject.SetActive(isFpp && angTok == "ANG_R_FLANK_R");
+
             bool over = _match.IsMatchOver;
             if (_winnerText.gameObject.activeSelf != over) _winnerText.gameObject.SetActive(over);
             if (over) _winnerText.text = _match.WinnerText + "\n(press R to restart)";
 
-            // Phase 5: adaptation trigger + live status.
-            var adaptStatus = _match.AdaptStatus;
+            string adaptStatus = _match.AdaptStatus;
             if (string.IsNullOrEmpty(adaptStatus))
             {
                 adaptStatus = _match.AdaptRunning ? "Adapting..." : "ready";

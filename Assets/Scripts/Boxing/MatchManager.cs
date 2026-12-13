@@ -17,6 +17,9 @@ namespace Nemesis.Boxing
         public PlayerInputHandler blueInput;
         public NemesisTcpClient aiClient;
         public ArenaHud hud;
+        public ImpactVfxController vfx;
+        public BoxingAudioController audioController;
+        public BoxerCameraController cameraController;
 
         public float tickSeconds = RingStateSerializer.Cadence;
         public float decisionTimeoutMs = 80f;
@@ -81,6 +84,9 @@ namespace Nemesis.Boxing
                 red.SetOpponent(blue.transform);
             }
             if (blueInput == null && blue != null) blueInput = blue.GetComponent<PlayerInputHandler>();
+            if (vfx == null) vfx = FindAnyObjectByType<ImpactVfxController>();
+            if (audioController == null) audioController = FindAnyObjectByType<BoxingAudioController>();
+            if (cameraController == null) cameraController = FindAnyObjectByType<BoxerCameraController>();
             if (hud != null) hud.Bind(this);
             if (autoStart) BeginMatch();
         }
@@ -120,6 +126,8 @@ namespace Nemesis.Boxing
             if (red != null) red.State.RoundReset(0.9f);
             if (blue != null) blue.ResetVisuals();
             if (red != null) red.ResetVisuals();
+            if (vfx != null) vfx.ResetVfx();
+            if (audioController != null) audioController.PlayBell();
             _lastBlue = "N_IDL";
             _lastRed = "N_IDL";
             _blueAction = "N_IDL";
@@ -347,6 +355,16 @@ namespace Nemesis.Boxing
             Animate(blue, events.resolvedBlue, events.blueStaggered, events.redStaggered);
             Animate(red, events.resolvedRed, events.redStaggered, events.blueStaggered);
 
+            if (cameraController != null) cameraController.OnAction(events.resolvedBlue);
+            if (vfx != null && _redTelegraph && red != null)
+            {
+                vfx.ShowTelegraph(red.transform.position + Vector3.up * 1.45f, 0.42f);
+            }
+            if (audioController != null && (IsStrike(events.resolvedBlue) || IsStrike(events.resolvedRed)))
+            {
+                audioController.PlayWhoosh();
+            }
+
             ApplyHitFeedback(events);
 
             RecordTurn(events, blueHpBefore, redHpBefore);
@@ -411,6 +429,12 @@ namespace Nemesis.Boxing
             boxer.PlayResolved(action, heavy);
         }
 
+        private static bool IsStrike(string action)
+        {
+            return action == "A_JAB" || action == "A_CRS" || action == "A_HKL"
+                || action == "A_HKR" || action == "A_UPP" || action == "A_BDY";
+        }
+
         private void ApplyHitFeedback(TurnEvents events)
         {
             for (int i = 0; i < events.events.Count; i++)
@@ -419,9 +443,37 @@ namespace Nemesis.Boxing
                 if (parts.Length < 3) continue;
                 string tag = parts[0];
                 string outcome = parts[1];
-                if (outcome != "hit" && outcome != "partial") continue;
                 BoxerController target = tag == "blue" ? red : blue;
+                bool targetIsRed = tag == "blue";
+                Vector3 hitPos = target != null
+                    ? target.transform.position + Vector3.up * 1.32f
+                    : Vector3.up * 1.3f;
+
+                if (outcome == "block")
+                {
+                    if (vfx != null) vfx.SpawnGuardFlash(hitPos);
+                    if (audioController != null) audioController.PlayBlock();
+                    continue;
+                }
+                if (outcome != "hit" && outcome != "partial") continue;
+
+                string attackerAct = targetIsRed ? events.resolvedBlue : events.resolvedRed;
+                bool heavy = attackerAct == "A_HKR" || attackerAct == "A_UPP";
                 if (target != null) target.RegisterHit(0f, outcome);
+                if (vfx != null) vfx.SpawnHitSparks(hitPos, targetIsRed, heavy);
+                if (audioController != null) audioController.PlayHit(heavy);
+                if (cameraController != null)
+                {
+                    if (!targetIsRed)
+                    {
+                        cameraController.AddRecoil(heavy ? 6.5f : 3.2f);
+                        if (vfx != null) vfx.TriggerDamageFlash(heavy ? 0.65f : 0.35f);
+                    }
+                    else if (heavy)
+                    {
+                        cameraController.AddShake(0.045f);
+                    }
+                }
             }
         }
 

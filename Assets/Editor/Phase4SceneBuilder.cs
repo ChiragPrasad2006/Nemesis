@@ -263,15 +263,15 @@ public static class Phase4SceneBuilder
         Camera cam = Camera.main;
         if (cam == null)
         {
-            Camera[] cameras = Object.FindObjectsOfType<Camera>();
+            Camera[] cameras = Object.FindObjectsByType<Camera>();
             if (cameras.Length == 0) throw new System.Exception("no camera in scene");
             cam = cameras[0];
         }
 
-        ArenaHud hud = Object.FindObjectOfType<ArenaHud>();
+        ArenaHud hud = Object.FindAnyObjectByType<ArenaHud>();
         if (hud != null)
         {
-            MatchManager match = Object.FindObjectOfType<MatchManager>();
+            MatchManager match = Object.FindAnyObjectByType<MatchManager>();
             if (match != null) hud.Bind(match);
             hud.ApplyPreviewValues();
             Canvas.ForceUpdateCanvases();
