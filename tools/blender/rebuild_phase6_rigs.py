@@ -57,14 +57,14 @@ BLUE_JOINTS = {
     "Spine2":     ((0.00,  0.00, 1.36), (0.00,  0.00, 1.50)),
     "Neck":       ((0.00,  0.01, 1.50), (0.00,  0.01, 1.59)),
     "Head":       ((0.00,  0.01, 1.59), (0.00,  0.01, 1.84)),
-    "Clavicle.L": ((0.06,  0.03, 1.42), (0.24,  0.07, 1.45)),
-    "UpperArm.L": ((0.24,  0.07, 1.45), (0.39,  0.03, 1.15)),
-    "Forearm.L":  ((0.39,  0.03, 1.15), (0.35, -0.11, 0.89)),
-    "Hand.L":     ((0.35, -0.11, 0.89), (0.35, -0.13, 0.74)),
-    "Clavicle.R": ((-0.06, 0.03, 1.42), (-0.24, 0.07, 1.45)),
-    "UpperArm.R": ((-0.24, 0.07, 1.45), (-0.39, 0.03, 1.15)),
-    "Forearm.R":  ((-0.39, 0.03, 1.15), (-0.35,-0.11, 0.89)),
-    "Hand.R":     ((-0.35,-0.11, 0.89), (-0.35,-0.13, 0.74)),
+    "Clavicle.L": ((0.06,  0.04, 1.43), (0.25,  0.08, 1.44)),
+    "UpperArm.L": ((0.25,  0.08, 1.44), (0.40,  0.02, 1.14)),
+    "Forearm.L":  ((0.40,  0.02, 1.14), (0.37, -0.10, 1.02)),
+    "Hand.L":     ((0.37, -0.10, 1.02), (0.36, -0.11, 0.76)),
+    "Clavicle.R": ((-0.06, 0.04, 1.43), (-0.25, 0.08, 1.44)),
+    "UpperArm.R": ((-0.25, 0.08, 1.44), (-0.40, 0.02, 1.14)),
+    "Forearm.R":  ((-0.40, 0.02, 1.14), (-0.37,-0.10, 1.02)),
+    "Hand.R":     ((-0.37,-0.10, 1.02), (-0.36,-0.11, 0.76)),
     "Thigh.L":    ((0.14,  0.00, 0.90), (0.21,  0.05, 0.50)),
     "Calf.L":     ((0.21,  0.05, 0.50), (0.25,  0.06, 0.10)),
     "Foot.L":     ((0.25,  0.06, 0.10), (0.25, -0.13, 0.03)),
@@ -188,14 +188,14 @@ def bind_clean_weights(ob, arm, is_blue):
 
     if is_blue:
         is_arm_l = (
-            ((x > 0.250) & (y < -0.075) & (z > 0.81))
-            | ((x > 0.285) & (z > 0.76))
-            | ((x > 0.228) & (z >= 1.05))
+            ((x > 0.250) & (y < -0.065) & (z > 0.80))
+            | ((x > 0.278) & (z > 0.75))
+            | ((x > 0.228) & (z >= 1.04))
         )
         is_arm_r = (
-            ((x < -0.250) & (y < -0.075) & (z > 0.81))
-            | ((x < -0.285) & (z > 0.76))
-            | ((x < -0.228) & (z >= 1.05))
+            ((x < -0.250) & (y < -0.065) & (z > 0.80))
+            | ((x < -0.278) & (z > 0.75))
+            | ((x < -0.228) & (z >= 1.04))
         )
         is_leg_l = (x >= 0.0) & (z < 0.92) & (~is_arm_l)
         is_leg_r = (x < 0.0) & (z < 0.92) & (~is_arm_r)
@@ -220,12 +220,17 @@ def bind_clean_weights(ob, arm, is_blue):
     head_bones = {"Neck", "Head"}
     torso_bones = {"Pelvis", "Spine", "Spine1", "Spine2"}
 
-    # Penalize cross-region distances so weights stay strictly in their limb/region.
+    # Smoothly bias torso vs arms/legs without hard cliffs or zero-weight deadzones.
     for bname, bi in idx.items():
         if bname in arm_l_bones:
-            dists[~is_arm_l, bi] += 2.0 if bname != "Clavicle.L" else 0.35
+            # Gentle transition near shoulder (z>1.25), strict separation below armpit (z<=1.25)
+            out_arm = (~is_arm_l)
+            dists[out_arm & (z <= 1.25), bi] += 2.0
+            dists[out_arm & (z > 1.25), bi] += 0.25 if bname in ("Clavicle.L", "UpperArm.L") else 2.0
         elif bname in arm_r_bones:
-            dists[~is_arm_r, bi] += 2.0 if bname != "Clavicle.R" else 0.35
+            out_arm = (~is_arm_r)
+            dists[out_arm & (z <= 1.25), bi] += 2.0
+            dists[out_arm & (z > 1.25), bi] += 0.25 if bname in ("Clavicle.R", "UpperArm.R") else 2.0
         elif bname in leg_l_bones:
             dists[~is_leg_l, bi] += 2.0
         elif bname in leg_r_bones:
@@ -233,11 +238,36 @@ def bind_clean_weights(ob, arm, is_blue):
         elif bname in head_bones:
             dists[~is_head, bi] += 1.5
         elif bname in torso_bones:
-            dists[is_arm_l | is_arm_r, bi] += 0.45
+            dists[(is_arm_l | is_arm_r) & (z <= 1.25), bi] += 1.5
+            dists[(is_arm_l | is_arm_r) & (z > 1.25), bi] += 0.25
 
-    sigma = 0.145 if is_blue else 0.135
+    if is_blue:
+        is_glove_l = is_arm_l & (z < 1.00)
+        is_glove_r = is_arm_r & (z < 1.00)
+        is_fore_l = is_arm_l & (z >= 1.00) & (z < 1.15)
+        is_fore_r = is_arm_r & (z >= 1.00) & (z < 1.15)
+        dists[is_glove_l, idx["UpperArm.L"]] += 2.0
+        dists[is_glove_l, idx["Forearm.L"]] += 0.65
+        dists[is_glove_r, idx["UpperArm.R"]] += 2.0
+        dists[is_glove_r, idx["Forearm.R"]] += 0.65
+        dists[is_fore_l, idx["Hand.L"]] += 0.45
+        dists[is_fore_r, idx["Hand.R"]] += 0.45
+
+    sigma = 0.095 if is_blue else 0.135
     with np.errstate(divide="ignore"):
         w = np.exp(-((dists / sigma) ** 2)) / (np.maximum(dists, 1e-4) ** 2)
+    zero_rows = w.sum(axis=1) < 1e-8
+    if np.any(zero_rows):
+        nearest = np.argmin(dists[zero_rows], axis=1)
+        w[zero_rows, nearest] = 1.0
+    if is_blue:
+        # Lock glove vertices cleanly to Hand.L / Hand.R so nothing lags behind.
+        gl_l = is_arm_l & (z < 1.005)
+        gl_r = is_arm_r & (z < 1.005)
+        w[gl_l, :] = 0.0
+        w[gl_l, idx["Hand.L"]] = 1.0
+        w[gl_r, :] = 0.0
+        w[gl_r, idx["Hand.R"]] = 1.0
     order = np.argsort(-w, axis=1)
     keep = order[:, :4]
     masked = np.zeros_like(w)
@@ -346,15 +376,15 @@ def blue_guard(bounce=0.0):
         "Spine2":     (-8, 0, 8),
         "Neck":       (4, 0, 4),
         "Head":       (6, 0, 2),
-        # Left arm (lead): smooth athletic bend, straight wrist (zero forearm twist).
+        # Left arm (lead): natural boxing bend (rest forearm is already -45 deg forward).
         "Clavicle.L": (0, 4, -8),
-        "UpperArm.L": (-36, 14, -8),
-        "Forearm.L":  (-70, 0, 8),
+        "UpperArm.L": (-46, 12, -10),
+        "Forearm.L":  (-36, 0, 6),
         "Hand.L":     (0, 0, 0),
-        # Right arm (rear): tight protective guard by jaw, straight wrist.
+        # Right arm (rear): tight protective guard by jaw, zero wrist/elbow crunch.
         "Clavicle.R": (0, -4, 8),
-        "UpperArm.R": (-28, -14, 8),
-        "Forearm.R":  (-82, 0, -8),
+        "UpperArm.R": (-38, -12, 10),
+        "Forearm.R":  (-42, 0, -6),
         "Hand.R":     (0, 0, 0),
         # Athletic staggered boxing stance (left foot forward, right back, knees soft).
         "Thigh.L":    (-18 + bounce * 0.4, -4, 0),
@@ -746,6 +776,19 @@ def render_previews(arm, outdir, tag):
         bpy.context.view_layer.update()
         scn.render.filepath = os.path.join(outdir, f"{tag}_{act_name}.png")
         bpy.ops.render.render(write_still=True)
+
+    if tag == "blue":
+        action = bpy.data.actions.get("Idle")
+        if action is not None:
+            arm.animation_data.action = action
+            if hasattr(arm.animation_data, "action_slot") and len(action.slots):
+                arm.animation_data.action_slot = action.slots[0]
+            scn.frame_set(0)
+            bpy.context.view_layer.update()
+            cam.location = Vector((1.05, -0.55, 1.32))
+            cam.rotation_euler = (Vector((0.18, -0.18, 1.26)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+            scn.render.filepath = os.path.join(outdir, "blue_arm_closeup.png")
+            bpy.ops.render.render(write_still=True)
 
 
 def build_blue(glb_path, tex_src, _tex_dst, out_fbx, preview_dir):
