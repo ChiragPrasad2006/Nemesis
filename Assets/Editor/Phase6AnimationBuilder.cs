@@ -23,6 +23,11 @@ public static class Phase6AnimationBuilder
         "Windup", "Hitstun", "Knockdown",
     };
 
+    private static readonly string[] LocomotionMoves =
+    {
+        "Idle", "StepIn", "StepOut", "CircleL", "CircleR", "BackDash", "CutIn",
+    };
+
     [MenuItem("Nemesis/Phase 6/Build Animation Clips")]
     public static void BuildMenu()
     {
@@ -93,40 +98,62 @@ public static class Phase6AnimationBuilder
         }
 
         int extracted = 0;
+        var missing = new List<string>();
         foreach (string move in MoveNames)
         {
             AnimationClip src;
             if (!fbxClips.TryGetValue(move, out src))
             {
-                Debug.LogWarning("[Phase6] Missing FBX clip '" + move + "' in " + fbxPath);
+                missing.Add(move);
                 continue;
             }
             AnimationClip copy = Object.Instantiate(src);
             copy.name = prefix + "_" + move;
             var settings = AnimationUtility.GetAnimationClipSettings(copy);
-            settings.loopTime = (move == "Idle");
+            settings.loopTime = (move == "Idle" || System.Array.IndexOf(LocomotionMoves, move) >= 0);
             AnimationUtility.SetAnimationClipSettings(copy, settings);
 
             string outPath = ClipFolder + "/" + prefix + "_" + move + ".anim";
-            if (AssetDatabase.LoadAssetAtPath<AnimationClip>(outPath) != null)
+            AnimationClip existing = AssetDatabase.LoadAssetAtPath<AnimationClip>(outPath);
+            if (existing != null)
             {
-                AssetDatabase.DeleteAsset(outPath);
+                // Copy into the existing main asset so references and its GUID stay stable.
+                EditorUtility.CopySerialized(copy, existing);
+                existing.name = prefix + "_" + move;
+                Object.DestroyImmediate(copy);
             }
-            AssetDatabase.CreateAsset(copy, outPath);
+            else
+            {
+                AssetDatabase.CreateAsset(copy, outPath);
+            }
             extracted++;
         }
+        if (missing.Count > 0)
+            throw new InvalidDataException("[Phase6] FBX " + fbxPath + " is missing required clips: " + string.Join(", ", missing.ToArray()));
         Debug.Log("[Phase6] Extracted " + extracted + " skeletal clips for " + prefix + " from " + fbxPath);
         BuildController(controllerPath, prefix);
     }
 
     private static void BuildController(string controllerPath, string prefix)
     {
-        if (AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath) != null)
+        var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
+        if (controller == null)
         {
-            AssetDatabase.DeleteAsset(controllerPath);
+            controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
         }
-        var controller = AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
         AnimatorStateMachine sm = controller.layers[0].stateMachine;
+        foreach (ChildAnimatorState child in sm.states)
+            sm.RemoveState(child.state);
+        foreach (ChildAnimatorStateMachine child in sm.stateMachines)
+            sm.RemoveStateMachine(child.stateMachine);
+        foreach (Object subAsset in AssetDatabase.LoadAllAssetsAtPath(controllerPath))
+        {
+            BlendTree oldTree = subAsset as BlendTree;
+            if (oldTree == null) continue;
+            AssetDatabase.RemoveObjectFromAsset(oldTree);
+            Object.DestroyImmediate(oldTree, true);
+        }
+        controller.parameters = new AnimatorControllerParameter[0];
 
         AnimatorState idle = null;
         for (int i = 0; i < MoveNames.Length; i++)
@@ -144,6 +171,37 @@ public static class Phase6AnimationBuilder
 
         if (idle != null)
         {
+            // Keep the resting state as a 2D directional locomotion blend tree.
+            // Runtime local input uses X=right and Y=forward, smoothly damped by
+            // AnimatedBoxerVisuals. The individual move states remain addressable
+            // for token-driven pivots, defense, strikes and reactions.
+            var locomotion = new BlendTree
+            {
+                name = prefix + "_Locomotion",
+                blendType = BlendTreeType.SimpleDirectional2D,
+                blendParameter = "LocomotionX",
+                blendParameterY = "LocomotionY",
+                useAutomaticThresholds = false,
+            };
+            AssetDatabase.AddObjectToAsset(locomotion, controller);
+            controller.AddParameter("LocomotionX", AnimatorControllerParameterType.Float);
+            controller.AddParameter("LocomotionY", AnimatorControllerParameterType.Float);
+            var positions = new Dictionary<string, Vector2>
+            {
+                { "Idle", Vector2.zero }, { "StepIn", Vector2.up },
+                { "StepOut", Vector2.down }, { "CircleL", Vector2.left },
+                { "CircleR", Vector2.right }, { "BackDash", Vector2.down * 0.72f + Vector2.left * 0.45f },
+                { "CutIn", Vector2.up * 0.72f + Vector2.right * 0.45f },
+            };
+            locomotion.AddChild(AssetDatabase.LoadAssetAtPath<AnimationClip>(ClipFolder + "/" + prefix + "_Idle.anim"), Vector2.zero);
+            foreach (string move in LocomotionMoves)
+            {
+                if (move == "Idle") continue;
+                AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(ClipFolder + "/" + prefix + "_" + move + ".anim");
+                if (clip != null) locomotion.AddChild(clip, positions[move]);
+            }
+            idle.motion = locomotion;
+
             sm.defaultState = idle;
             foreach (ChildAnimatorState cs in sm.states)
             {
@@ -151,7 +209,8 @@ public static class Phase6AnimationBuilder
                 var back = cs.state.AddTransition(idle);
                 back.hasExitTime = true;
                 back.exitTime = 0.90f;
-                back.duration = 0.08f;
+                back.duration = 0.12f;
+                back.hasFixedDuration = true;
             }
         }
         EditorUtility.SetDirty(controller);

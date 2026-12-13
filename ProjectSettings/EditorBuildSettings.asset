@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/Phase4_LiveArena.unity
-    guid: c640873aa5ebb6842b64f34b63ec7478
+    path: Assets/Scenes/MainMenu.unity
+    guid: e982f8ec88078a24fb6d0b46394076a2
+  - enabled: 1
+    path: Assets/Scenes/Phase6_NemesisArena.unity
+    guid: 660bfa4c4373f514385f95cbcb148411
   m_configObjects: {}

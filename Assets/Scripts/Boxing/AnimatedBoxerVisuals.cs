@@ -16,12 +16,14 @@ namespace Nemesis.Boxing
         public Color telegraphTint = new Color(1f, 0.45f, 0.2f);
         public Color hitstunTint = new Color(1f, 0.35f, 0.3f);
 
-        private Transform _opponent;
+        private Transform leftToe, rightToe;
+        private float baseHeight;
         private Renderer[] _renderers;
         private MaterialPropertyBlock _block;
         private float _hitFlash;
         private float _telegraph;
         private float _lungeOffset;
+        private Vector2 _locomotion;
         private string _lastState = "Idle";
 
         private static readonly Dictionary<string, string> ActionToState = new Dictionary<string, string>
@@ -63,7 +65,13 @@ namespace Nemesis.Boxing
 
         public void SetOpponent(Transform opponent)
         {
-            _opponent = opponent;
+            if (bodyAnimator == null) return;
+            baseHeight = bodyAnimator.transform.localPosition.y;
+            foreach (Transform bone in bodyAnimator.GetComponentsInChildren<Transform>(true))
+            {
+                if (bone.name == "Toe.L") leftToe = bone;
+                if (bone.name == "Toe.R") rightToe = bone;
+            }
         }
 
         public void ApplyState(BoxerState state, float deltaTime)
@@ -77,13 +85,20 @@ namespace Nemesis.Boxing
                 target + forwardOffset,
                 1f - Mathf.Exp(-moveSharpness * deltaTime));
 
-            // Hybrid facing: smoothly face opponent when aligned, preserve angle on pivots/whiffed heavies.
-            float yaw = state.yaw;
-            if (_opponent != null && state.lastAction != "M_PIVOT_L" && state.lastAction != "M_PIVOT_R")
+            if (leftToe != null && rightToe != null && !state.IsDown)
             {
-                Vector3 toOpponent = _opponent.position - transform.position;
-                if (toOpponent.sqrMagnitude > 0.0001f) yaw = Mathf.Atan2(toOpponent.z, toOpponent.x);
+                Transform model = bodyAnimator.transform;
+                float ground = Mathf.Min(leftToe.position.y, rightToe.position.y);
+                float desiredY = model.localPosition.y + floorY + 0.032f - ground;
+                if (_lastState == "BackDash") desiredY = baseHeight;
+                var local = model.localPosition;
+                local.y = Mathf.Lerp(local.y, Mathf.Clamp(desiredY, baseHeight - .42f, baseHeight + .18f),
+                    1f - Mathf.Exp(-28f * deltaTime));
+                model.localPosition = local;
             }
+
+            // BoxerState owns gameplay facing, including temporary pivot breaks.
+            float yaw = state.yaw;
             Vector3 facing = new Vector3(Mathf.Cos(yaw), 0f, Mathf.Sin(yaw));
             if (facing.sqrMagnitude > 0.0001f)
             {
@@ -93,6 +108,9 @@ namespace Nemesis.Boxing
                     desired,
                     1f - Mathf.Exp(-turnSharpness * deltaTime));
             }
+
+            SetAnimatorFloat("LocomotionX", _locomotion.x, deltaTime);
+            SetAnimatorFloat("LocomotionY", _locomotion.y, deltaTime);
 
             _lungeOffset = Mathf.MoveTowards(_lungeOffset, 0f, deltaTime * 1.4f);
             _hitFlash = Mathf.MoveTowards(_hitFlash, 0f, deltaTime * 3.5f);
@@ -106,8 +124,16 @@ namespace Nemesis.Boxing
             ApplyTint();
         }
 
+        /// <summary>Sets local locomotion blend input (X=right, Y=forward), each axis in [-1,1].</summary>
+        public void SetLocomotion(Vector2 local)
+        {
+            _locomotion = Vector2.ClampMagnitude(local, 1f);
+        }
+
         public void PlayAction(string action, bool telegraph)
         {
+            if (TrySetLocomotionAction(action)) return;
+
             string stateName;
             if (telegraph && (action == "A_HKR" || action == "A_UPP"))
             {
@@ -130,7 +156,26 @@ namespace Nemesis.Boxing
             }
 
             if (telegraph) _telegraph = 1f;
-            CrossFadeAll(stateName, 0.06f);
+            CrossFadeAll(stateName, 0.11f);
+        }
+
+        private bool TrySetLocomotionAction(string action)
+        {
+            Vector2 direction;
+            switch (action)
+            {
+                case "M_IN": direction = Vector2.up; break;
+                case "M_OUT": direction = Vector2.down; break;
+                case "M_CL": direction = Vector2.left; break;
+                case "M_CR": direction = Vector2.right; break;
+                default: return false;
+            }
+
+            _locomotion = direction;
+            // Do not restart the Idle blend tree every decision tick. A smooth
+            // crossfade is needed only when returning from a discrete action.
+            if (_lastState != "Idle") CrossFadeAll("Idle", 0.12f);
+            return true;
         }
 
         public void OnHit(float damage, string outcome)
@@ -138,7 +183,7 @@ namespace Nemesis.Boxing
             if (outcome == "hit" || outcome == "partial")
             {
                 _hitFlash = 1f;
-                CrossFadeAll("Hitstun", 0.04f);
+                CrossFadeAll("Hitstun", 0.08f);
             }
         }
 
@@ -147,12 +192,14 @@ namespace Nemesis.Boxing
             _hitFlash = 0f;
             _telegraph = 0f;
             _lungeOffset = 0f;
-            CrossFadeAll("Idle", 0.05f);
+            _locomotion = Vector2.zero;
+            CrossFadeAll("Idle", 0.10f);
             ApplyTint();
         }
 
         private void CrossFadeAll(string stateName, float fadeSeconds)
         {
+            if (stateName == "Idle" && _lastState == "Idle") return;
             _lastState = stateName;
             int hash = Animator.StringToHash(stateName);
             if (bodyAnimator != null && bodyAnimator.isActiveAndEnabled && bodyAnimator.HasState(0, hash))
@@ -163,6 +210,15 @@ namespace Nemesis.Boxing
             {
                 fppAnimator.CrossFadeInFixedTime(hash, fadeSeconds, 0, 0f);
             }
+        }
+
+        private void SetAnimatorFloat(string parameter, float value, float deltaTime)
+        {
+            int hash = Animator.StringToHash(parameter);
+            if (bodyAnimator != null && bodyAnimator.isActiveAndEnabled)
+                bodyAnimator.SetFloat(hash, value, 0.10f, deltaTime);
+            if (fppAnimator != null && fppAnimator.isActiveAndEnabled)
+                fppAnimator.SetFloat(hash, value, 0.10f, deltaTime);
         }
 
         private void ApplyTint()

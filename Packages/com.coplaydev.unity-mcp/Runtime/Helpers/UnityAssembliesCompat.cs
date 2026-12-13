@@ -8,7 +8,7 @@ namespace MCPForUnity.Runtime.Helpers
     // folder for the full list of shims, the audit policy, and the reflection pattern.
     /// <summary>
     /// Version-compatible wrappers for enumerating and loading managed assemblies.
-    /// Unity 7 uses its assembly load context and tracks paths for stream-loaded assemblies.
+    /// Unity 6.6 and later uses its assembly load context and tracks paths for stream-loaded assemblies.
     /// Earlier versions retain the reflection-based enumeration shim and legacy loading APIs.
     /// </summary>
     public static class UnityAssembliesCompat
@@ -16,7 +16,7 @@ namespace MCPForUnity.Runtime.Helpers
         // Candidate assembly-qualified names to try BEFORE falling back to a full
         // assembly scan. Probing by name avoids calling AppDomain.GetAssemblies on
         // CoreCLR (where it emits warnings) in the common case.
-#if !UNITY_7000_0_OR_NEWER
+#if !UNITY_6000_6_OR_NEWER
         private static readonly string[] CurrentAssembliesAqns =
         {
             "UnityEngine.Assemblies.CurrentAssemblies, UnityEngine.CoreModule",
@@ -31,12 +31,12 @@ namespace MCPForUnity.Runtime.Helpers
 
         /// <summary>
         /// Returns all currently loaded managed assemblies in this Unity process.
-        /// Unity 7 calls CurrentAssemblies directly and converts its read-only list to an array.
+        /// Unity 6.6 and later calls CurrentAssemblies directly and converts its read-only list to an array.
         /// Earlier versions retain the reflection shim and AppDomain fallback.
         /// </summary>
         public static Assembly[] GetLoadedAssemblies()
         {
-#if UNITY_7000_0_OR_NEWER
+#if UNITY_6000_6_OR_NEWER
             return UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies().ToArray();
 #else
             if (!_probed)
@@ -63,7 +63,7 @@ namespace MCPForUnity.Runtime.Helpers
 
         public static Assembly LoadFromBytes(byte[] bytes)
         {
-#if UNITY_7000_0_OR_NEWER
+#if UNITY_6000_6_OR_NEWER
             return UnityEngine.Assemblies.CurrentAssemblies.LoadFromBytes(bytes);
 #else
             return Assembly.Load(bytes);
@@ -72,14 +72,14 @@ namespace MCPForUnity.Runtime.Helpers
 
         public static string GetAssemblyPath(Assembly assembly)
         {
-#if UNITY_7000_0_OR_NEWER
+#if UNITY_6000_6_OR_NEWER
             return UnityEngine.AssemblyExtension.GetLoadedAssemblyPath(assembly);
 #else
             return assembly.Location;
 #endif
         }
 
-#if !UNITY_7000_0_OR_NEWER
+#if !UNITY_6000_6_OR_NEWER
         private static Func<Assembly[]> ResolveCurrentAssembliesDelegate()
         {
             // 1. Try direct AQN lookups first — cheap, side-effect-free, and

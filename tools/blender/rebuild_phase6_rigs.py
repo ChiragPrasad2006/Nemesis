@@ -1,5 +1,5 @@
 """Rebuild clean, distortion-free 22-bone rigs & realistic boxing animations
-for Blue (muscular-bodybuilder-boxing-fighter.zip -> source/model.glb) and
+for Blue (PlayerBodybuilder.obj) and
 Red (AIFighterRealSteel.obj) using Blender.
 
 Key fixes over the earlier broken build_fighter_rigs.py:
@@ -791,9 +791,9 @@ def render_previews(arm, outdir, tag):
             bpy.ops.render.render(write_still=True)
 
 
-def build_blue(glb_path, tex_src, _tex_dst, out_fbx, preview_dir):
+def build_blue(obj_path, tex_src, _tex_dst, out_fbx, preview_dir):
     clear_scene()
-    bpy.ops.import_scene.gltf(filepath=glb_path)
+    bpy.ops.wm.obj_import(filepath=obj_path)
     for o in list(bpy.data.objects):
         if o.type != "MESH" or o.name == "Cube":
             bpy.data.objects.remove(o, do_unlink=True)
@@ -838,8 +838,10 @@ def build_red(obj_path, out_fbx, preview_dir):
 def main():
     argv = sys.argv
     args = argv[argv.index("--") + 1:]
-    glb_path, tex_src, tex_dst, blue_fbx, red_obj, red_fbx, preview_dir = args[:7]
-    build_blue(glb_path, tex_src, tex_dst, blue_fbx, preview_dir)
+    blue_obj, tex_src, tex_dst, blue_fbx, red_obj, red_fbx, preview_dir = [
+        os.path.abspath(value) for value in args[:7]
+    ]
+    build_blue(blue_obj, tex_src, tex_dst, blue_fbx, preview_dir)
     build_red(red_obj, red_fbx, preview_dir)
 
 

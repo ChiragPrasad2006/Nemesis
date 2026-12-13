@@ -1,11 +1,8 @@
 // 3 rounds x 90 s live arena. One decision tick every 0.45 s.
 //
-// Strict no-leak cadence: on tick t the state is frozen, Blue's buffered input
-// for t is taken, prev_blue_act (t-1) + the 7 observation tokens go to the AI
-// server, and both actions resolve once the reply arrives. If the server is
-// disconnected or slower than decisionTimeoutMs, Red falls back to D_BLK_HI and
-// Blue to N_IDL (idle).
-using System.Collections.Generic;
+// Each decision sends the previous Blue token and seven observations. The
+// current input stays local until the timed response window closes. If Red
+// is offline, Blue remains playable against the fallback guard.
 using UnityEngine;
 
 namespace Nemesis.Boxing
@@ -27,7 +24,7 @@ namespace Nemesis.Boxing
         public bool autoStart = true;
         public float temperature = 0.3f;
 
-        private enum Phase { Warming, Idle, AwaitingRed, RoundBreak, MatchOver }
+        private enum Phase { Warming, Idle, AwaitingRed, Response, RoundBreak, MatchOver }
 
         private Phase _phase = Phase.Warming;
         private int _round = 1;
@@ -35,6 +32,7 @@ namespace Nemesis.Boxing
         private float _tickStart;
         private float _requestStart;
         private float _phaseTimer;
+        private float retryAt;
         private int _pendingSeq = -1;
         private string _blueAction = "N_IDL";
         private string _lastBlue = "N_IDL";
@@ -42,7 +40,10 @@ namespace Nemesis.Boxing
         private string[] _lastObs = new string[7];
         private bool _redTelegraph;
         private int _resetSeq = -1;
-        private float _healthTimer;
+        private readonly MovementTokenQuantizer movement = new MovementTokenQuantizer();
+        private string incoming;
+        private float responseAt;
+        private const float DefenseSeconds = 0.19f;
         private bool _serverUp;
         private string _statusLine = "starting";
         private readonly System.Random _rng = new System.Random(20241);
@@ -94,7 +95,14 @@ namespace Nemesis.Boxing
         public void BeginMatch()
         {
             _round = 1;
+            Cursor.visible = false;
+            Cursor.lockState = CursorLockMode.Locked;
             _turnCounter = 0;
+            Phase7Score.Reset();
+            blue.State.FullReset();
+            red.State.FullReset();
+            retryAt = 0;
+            if (blueInput != null) blueInput.SetEnabled(true);
             _recorder.Begin(redStyle);
             ResetRound();
             _phase = Phase.Idle;
@@ -122,12 +130,15 @@ namespace Nemesis.Boxing
         private void ResetRound()
         {
             _ticksLeft = RingStateSerializer.TicksPerRound;
+            movement.Consume("N_IDL");
+            if (blueInput != null) blueInput.Clear();
             if (blue != null) blue.State.RoundReset(-0.9f);
             if (red != null) red.State.RoundReset(0.9f);
             if (blue != null) blue.ResetVisuals();
             if (red != null) red.ResetVisuals();
             if (vfx != null) vfx.ResetVfx();
             if (audioController != null) audioController.PlayBell();
+            _redTelegraph = false;
             _lastBlue = "N_IDL";
             _lastRed = "N_IDL";
             _blueAction = "N_IDL";
@@ -136,8 +147,39 @@ namespace Nemesis.Boxing
             _pendingSeq = -1;
         }
 
+        private void AdvanceFootwork()
+        {
+            Vector2 start = blue.State.pos;
+            Vector2 axis = (red.State.pos - start).normalized;
+            if (axis == Vector2.zero) axis = Vector2.right;
+            Vector2 input = Vector2.zero;
+            if (blueInput != null && blueInput.inputEnabled && blue.State.stagger == 0 && blue.State.hitstun == 0)
+                input = Vector2.ClampMagnitude(new Vector2(
+                    (Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0),
+                    (Input.GetKey(KeyCode.W) ? 1 : 0) - (Input.GetKey(KeyCode.S) ? 1 : 0)), 1f);
+            if (PlayerSmoke.Orbit) input = Vector2.left;
+            blue.Advance(input, axis, Time.deltaTime);
+            red.Advance(Vector2.zero, -axis, Time.deltaTime);
+            Vector2 gap = red.State.pos - blue.State.pos;
+            if (gap.sqrMagnitude < 0.65f * 0.65f)
+            {
+                Vector2 offset = (gap.sqrMagnitude < 0.00001f ? axis : gap.normalized) * 0.325f;
+                Vector2 center = (blue.State.pos + red.State.pos) * 0.5f;
+                float x = RingGeometry.Clamp - Mathf.Abs(offset.x);
+                float y = RingGeometry.Clamp - Mathf.Abs(offset.y);
+                center = new Vector2(Mathf.Clamp(center.x, -x, x), Mathf.Clamp(center.y, -y, y));
+                blue.State.pos = center - offset;
+                red.State.pos = center + offset;
+            }
+            blue.State.lastVel = blue.State.pos - start;
+            movement.Add(blue.State.lastVel, axis);
+        }
+
         private void Update()
         {
+            if (Time.timeScale == 0f) return;
+            if (_phase == Phase.Idle || _phase == Phase.AwaitingRed || _phase == Phase.Response)
+                AdvanceFootwork();
             if (aiClient != null)
             {
                 ServerReply reply;
@@ -153,12 +195,17 @@ namespace Nemesis.Boxing
             }
 
             HandleHotkeys();
+            if (_phase == Phase.Response)
+            {
+                if (Time.time >= responseAt) ResolveTick(incoming);
+                return;
+            }
 
             if (_phase == Phase.Warming) return;
 
             if (_phase == Phase.MatchOver)
             {
-                if (Input.GetKeyDown(KeyCode.R)) BeginMatch();
+                if (!AdaptRunning && Input.GetKeyDown(KeyCode.R)) BeginMatch();
                 return;
             }
 
@@ -170,6 +217,7 @@ namespace Nemesis.Boxing
                     _round++;
                     if (_round > RingStateSerializer.Rounds)
                     {
+                        _round = RingStateSerializer.Rounds;
                         EndMatch();
                     }
                     else
@@ -198,7 +246,7 @@ namespace Nemesis.Boxing
                 if (elapsedMs >= decisionTimeoutMs)
                 {
                     _statusLine = "AI timeout (" + elapsedMs.ToString("F0") + " ms)";
-                    ResolveTick(RingStateSerializer.FallbackRedAction);
+                    PrepareTick(RingStateSerializer.FallbackRedAction);
                 }
             }
         }
@@ -295,7 +343,7 @@ namespace Nemesis.Boxing
             {
                 _serverUp = false;
                 _statusLine = "AI transport error";
-                ResolveTick(RingStateSerializer.FallbackRedAction);
+                PrepareTick(RingStateSerializer.FallbackRedAction);
                 return;
             }
 
@@ -303,9 +351,10 @@ namespace Nemesis.Boxing
             if (response == null || !response.ok)
             {
                 _statusLine = "AI error: " + (response != null ? response.error : "bad json");
-                ResolveTick(RingStateSerializer.FallbackRedAction);
+                PrepareTick(RingStateSerializer.FallbackRedAction);
                 return;
             }
+            retryAt = 0;
             _serverUp = true;
             _statusLine = "AI " + (aiClient != null ? aiClient.LastRttMs.ToString("F1") : "?") + " ms";
 
@@ -314,27 +363,40 @@ namespace Nemesis.Boxing
             {
                 action = RingStateSerializer.FallbackRedAction;
             }
-            ResolveTick(action);
+            PrepareTick(action);
         }
 
         private void BeginTick()
         {
             if (blue == null || red == null) return;
 
-            _blueAction = blueInput != null ? blueInput.Consume() : "N_IDL";
+            _tickStart = Time.time;
             _lastObs = RingStateSerializer.Observe(blue.State, red.State, _round, _ticksLeft);
 
-            if (aiClient != null && aiClient.IsConnected)
+            if (aiClient != null && Time.time >= retryAt)
             {
                 _requestStart = Time.time;
+                if (!aiClient.IsConnected) retryAt = Time.time + 3f;
                 _pendingSeq = aiClient.SendStep(_lastBlue, _lastObs, _lastObs[3], temperature);
                 _phase = Phase.AwaitingRed;
             }
             else
             {
                 _statusLine = "AI offline - fallback guard";
-                ResolveTick(RingStateSerializer.FallbackRedAction);
+                PrepareTick(RingStateSerializer.FallbackRedAction);
             }
+        }
+
+        private void PrepareTick(string action)
+        {
+            incoming = action;
+            _phase = Phase.Response;
+            responseAt = _tickStart + DefenseSeconds + decisionTimeoutMs / 1000f;
+            string attack = red.State.windup ?? action;
+            bool pending = red.State.windup == null && (attack == "A_HKR" || attack == "A_UPP")
+                && red.State.counterKind == null && !BoxingActions.IsChainPrefix(red.State.chainSeq);
+            if (!pending && IsStrike(attack) && red.State.stagger == 0 && blueInput != null)
+                blueInput.OpenDefense(attack, DefenseSeconds);
         }
 
         private void ResolveTick(string redAction)
@@ -344,9 +406,13 @@ namespace Nemesis.Boxing
             float blueHpBefore = blue.State.hp;
             float redHpBefore = red.State.hp;
 
-            CombatResolver.FaceOff(blue.State, red.State);
+            _blueAction = movement.Consume(PlayerSmoke.Hook ? "A_HKL" : blueInput != null ? blueInput.Consume() : "N_IDL");
+            Vector2 bStart = blue.State.pos, rStart = red.State.pos;
             TurnEvents events = CombatResolver.Resolve(
-                blue.State, red.State, _blueAction, redAction, _rng);
+                blue.State, red.State, _blueAction, redAction, _rng, blueInput);
+            blue.QueueStep(bStart, tickSeconds, events.resolvedBlue);
+            red.QueueStep(rStart, tickSeconds, events.resolvedRed);
+            Phase7Score.Record(_round, events, redHpBefore - red.State.hp, blueHpBefore - blue.State.hp);
 
             _lastBlue = events.resolvedBlue;
             _lastRed = events.resolvedRed;
@@ -366,11 +432,11 @@ namespace Nemesis.Boxing
             }
 
             ApplyHitFeedback(events);
+            if (events.masterCounter) StartCoroutine(HitStop());
 
             RecordTurn(events, blueHpBefore, redHpBefore);
 
             _ticksLeft--;
-            _tickStart = Time.time;
             _pendingSeq = -1;
             _phase = Phase.Idle;
 
@@ -426,7 +492,7 @@ namespace Nemesis.Boxing
             if (boxer == null) return;
             if (staggered) action = "N_IDL";
             bool heavy = action == "A_HKR" || action == "A_UPP";
-            boxer.PlayResolved(action, heavy);
+            boxer.PlayResolved(action, heavy && boxer.State.windup != null);
         }
 
         private static bool IsStrike(string action)
@@ -475,6 +541,13 @@ namespace Nemesis.Boxing
                     }
                 }
             }
+        }
+
+        private System.Collections.IEnumerator HitStop()
+        {
+            Time.timeScale = 0.08f;
+            yield return new WaitForSecondsRealtime(0.075f);
+            if (Mathf.Approximately(Time.timeScale, 0.08f)) Time.timeScale = 1f;
         }
 
         private void EndMatch()

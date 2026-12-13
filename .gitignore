@@ -219,3 +219,6 @@ secrets/
 *.pem
 *.key
 hf_token*
+
+# Local Blender pose renders
+/scratch/phase6_rig_previews/

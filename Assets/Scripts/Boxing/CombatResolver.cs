@@ -29,6 +29,9 @@ namespace Nemesis.Boxing
         public readonly List<string> events = new List<string>();
         public bool blueStaggered;
         public bool redStaggered;
+        public bool perfectBlock;
+        public bool perfectDodge;
+        public bool masterCounter;
     }
 
     public static class CombatResolver
@@ -96,7 +99,8 @@ namespace Nemesis.Boxing
 
         private static StrikeEffect StrikeEffectFor(
             BoxerState attacker, BoxerState defender, string action, string defence,
-            bool defenderCanDefend, string attackerCounter)
+            bool defenderCanDefend, string attackerCounter, bool perfectBlock = false,
+            float counterBonus = 1f, bool perfectDodge = false, string perfectDodgeAction = null)
         {
             string tag = attacker.tag;
             var spec = BoxingActions.Spec(action);
@@ -104,21 +108,21 @@ namespace Nemesis.Boxing
             // Footwork beats a punch: a moving defender is a lead target.
             float effectiveReach = spec.reach;
             if (BoxingActions.Spec(defence).kind == "move") effectiveReach -= FootworkReachPenalty;
-            if (RingGeometry.Distance(attacker.pos, defender.pos) > effectiveReach + StrikeSlack)
+            if (!perfectDodge && RingGeometry.Distance(attacker.pos, defender.pos) > effectiveReach + StrikeSlack)
             {
                 return new StrikeEffect { tag = tag, action = action, outcome = "whiff", attackerExposed = spec.heavy };
             }
 
-            string outcome = defenderCanDefend ? BoxingActions.DefenseOutcome(defence, action) : "hit";
+            string outcome = perfectBlock ? "block" : (perfectDodge ? "evade" : (defenderCanDefend ? BoxingActions.DefenseOutcome(defence, action) : "hit"));
             if (outcome == "evade")
             {
-                return new StrikeEffect { tag = tag, action = action, outcome = "evade", defenderCounter = defence };
+                return new StrikeEffect { tag = tag, action = action, outcome = "evade", defenderCounter = perfectDodge ? perfectDodgeAction : defence };
             }
 
             float dmgMult, guardMult;
             bool chainHit = BoxingActions.ChainBonus(attacker.chainSeq, action, out dmgMult, out guardMult);
-            float dmg = spec.damage * dmgMult * BoxingActions.CounterMultiplier(attackerCounter, action);
-            float gdmg = spec.guardDamage * guardMult;
+            float dmg = spec.damage * dmgMult * BoxingActions.CounterMultiplier(attackerCounter, action) * counterBonus;
+            float gdmg = perfectBlock ? 0f : spec.guardDamage * guardMult;
             if (defender.guard <= BoxingActions.LowStaminaGate) dmg *= 1.2f;
 
             if (outcome == "block")
@@ -126,7 +130,7 @@ namespace Nemesis.Boxing
                 return new StrikeEffect
                 {
                     tag = tag, action = action, outcome = "block",
-                    hpLoss = dmg * BlockChip, guardLoss = gdmg, chainLanded = chainHit,
+                    hpLoss = perfectBlock ? 0f : dmg * BlockChip, guardLoss = gdmg, chainLanded = chainHit,
                 };
             }
             if (outcome == "partial")
@@ -157,9 +161,20 @@ namespace Nemesis.Boxing
         }
 
         public static TurnEvents Resolve(
-            BoxerState blue, BoxerState red, string blueAction, string redAction, System.Random rng)
+            BoxerState blue, BoxerState red, string blueAction, string redAction, System.Random rng,
+            PlayerInputHandler input = null)
         {
             var ev = new TurnEvents { blueAction = blueAction, redAction = redAction };
+
+            // Held guard and timed responses are attached to the normal action
+            // tokens so the training vocabulary and serialized schema stay fixed.
+            if (input != null)
+            {
+                if (!string.IsNullOrEmpty(input.DefenseAction)) blueAction = input.DefenseAction;
+                if (!string.IsNullOrEmpty(input.DodgeAction)) blueAction = input.DodgeAction;
+                if (!string.IsNullOrEmpty(input.RiposteAction)) blueAction = input.RiposteAction;
+                if (!string.IsNullOrEmpty(input.MasterCounterAction)) blueAction = input.MasterCounterAction;
+            }
 
             bool bRelease = !string.IsNullOrEmpty(blue.windup);
             bool rRelease = !string.IsNullOrEmpty(red.windup);
@@ -191,17 +206,23 @@ namespace Nemesis.Boxing
             if (!rRelease && !BoxingActions.IsLegal(rAct, red.stamina)) rAct = "N_IDL";
             string bCounter = blue.counterKind;
             string rCounter = red.counterKind;
+            var bSpec = BoxingActions.Spec(bAct);
+            var rSpec = BoxingActions.Spec(rAct);
+            bool canRespond = input != null && !ev.blueStaggered && !bRelease && rSpec.kind == "strike";
+            bool inReach = RingGeometry.Distance(red.pos, blue.pos) <= rSpec.reach + StrikeSlack;
+            bool perfectBlock = canRespond && inReach && input.PerfectBlockLatched && bAct == input.RiposteAction;
+            bool perfectDodge = canRespond && inReach && input.PerfectDodgeLatched && bAct == input.DodgeAction;
+            bool masterCounter = canRespond && rRelease && bAct == input.MasterCounterAction;
             blue.counterKind = null;
             red.counterKind = null;
 
-            var bSpec = BoxingActions.Spec(bAct);
-            var rSpec = BoxingActions.Spec(rAct);
-
             // Movement (simultaneous, positional opponent reading).
-            if (bSpec.kind == "move") ApplyMovement(blue, red, bAct); else blue.lastVel = Vector2.zero;
+            bool continuousBlueMove = input != null && (bAct == "M_IN" || bAct == "M_OUT" || bAct == "M_CL" || bAct == "M_CR");
+            if (bSpec.kind == "move" && !continuousBlueMove) ApplyMovement(blue, red, bAct);
+            else if (!continuousBlueMove) blue.lastVel = Vector2.zero;
             if (rSpec.kind == "move") ApplyMovement(red, blue, rAct); else red.lastVel = Vector2.zero;
 
-            if (!bRelease) PayStamina(blue, bAct);
+            if (!bRelease && !perfectBlock) PayStamina(blue, bAct);
             if (!rRelease) PayStamina(red, rAct);
 
             // Heavy windups. A heavy cancels instantly out of a landed chain or a counter window.
@@ -226,18 +247,27 @@ namespace Nemesis.Boxing
             bool rStriking = rSpec.kind == "strike" && !rPending;
             if (bStriking)
             {
-                effects.Add(StrikeEffectFor(blue, red, bAct, rAct, red.stagger == 0 && !rPending, bCounter));
+                float blueBonus = masterCounter ? 1.5f : (bCounter == "PERFECT_BLOCK" ? 1.35f :
+                    (bCounter == "PERFECT_DODGE" ? 1.45f : 1f));
+                string counterToken = masterCounter || perfectDodge ? null : bCounter;
+                effects.Add(StrikeEffectFor(blue, red, bAct, rAct, red.stagger == 0 && !rPending, counterToken, false, blueBonus));
             }
             if (rStriking)
             {
-                effects.Add(StrikeEffectFor(red, blue, rAct, bAct, blue.stagger == 0 && !bPending, rCounter));
+                effects.Add(StrikeEffectFor(red, blue, rAct, bAct, blue.stagger == 0 && !bPending, rCounter,
+                    perfectBlock, 1f, perfectDodge, input != null ? input.DodgeAction : null));
             }
 
             // Simultaneous strike priority: A_JAB interrupts A_HKL; A_UPP crushes A_BDY.
             if (effects.Count == 2)
             {
                 StrikeEffect eB = effects[0], eR = effects[1];
-                if (eB.action == "A_JAB" && eR.action == "A_HKL" && eB.outcome == "hit")
+                if (masterCounter && eB.outcome == "hit")
+                {
+                    effects[1] = new StrikeEffect { tag = eR.tag, action = eR.action, outcome = "whiff" };
+                    ev.events.Add("master_counter_interrupt");
+                }
+                else if (eB.action == "A_JAB" && eR.action == "A_HKL" && eB.outcome == "hit")
                 {
                     effects[1] = new StrikeEffect { tag = eR.tag, action = eR.action, outcome = "whiff" };
                 }
@@ -277,6 +307,11 @@ namespace Nemesis.Boxing
                 }
                 if (eff.outcome == "evade")
                 {
+                    if (perfectDodge && defender.tag == "blue")
+                    {
+                        ev.perfectDodge = true;
+                        ev.events.Add("blue:perfect_dodge");
+                    }
                     defender.evaded++;
                     if (defender.tag == "blue") blueEvaded = true; else redEvaded = true;
                     defender.chainSeq.Clear();
@@ -284,7 +319,7 @@ namespace Nemesis.Boxing
                     {
                         defender.chainSeq.Add(eff.defenderCounter);
                     }
-                    defender.counterKind = eff.defenderCounter;
+                    defender.counterKind = defender.tag == "blue" && perfectDodge ? "PERFECT_DODGE" : eff.defenderCounter;
                     defender.stamina = Mathf.Min(100f, defender.stamina + CounterStaminaRefund);
                     attacker.chainSeq.Clear();
                     if (BoxingActions.Spec(eff.action).heavy)
@@ -308,14 +343,31 @@ namespace Nemesis.Boxing
                 if (eff.outcome == "hit")
                 {
                     defender.hitstun = 1;
+                    if (masterCounter && eff.tag == "blue")
+                    {
+                        defender.stagger = Math.Max(defender.stagger, 1);
+                        ev.masterCounter = true;
+                        ev.events.Add("blue:master_counter:" + bAct);
+                    }
+                    if ((eff.tag == "blue" ? bCounter : rCounter) != null && !masterCounter)
+                        ev.events.Add(eff.tag + ":counter:" + eff.action);
                     attacker.landed++;
                     if (eff.defenderStagger > 0) defender.stagger = Mathf.Max(defender.stagger, eff.defenderStagger);
                 }
                 else if (eff.outcome == "block")
                 {
                     defender.blocked++;
-                    defender.stamina = Mathf.Max(0f, defender.stamina - 3f);
-                    defender.guard = Mathf.Max(0f, defender.guard - GuardChipLoss);
+                    if (perfectBlock && defender.tag == "blue")
+                    {
+                        ev.perfectBlock = true;
+                        ev.events.Add("blue:perfect_block");
+                        defender.counterKind = "PERFECT_BLOCK";
+                    }
+                    if (!(perfectBlock && defender.tag == "blue"))
+                    {
+                        defender.stamina = Mathf.Max(0f, defender.stamina - 3f);
+                        defender.guard = Mathf.Max(0f, defender.guard - GuardChipLoss);
+                    }
                 }
                 attacker.chainSeq.Add(eff.action);
                 Trim(attacker.chainSeq);
@@ -355,6 +407,7 @@ namespace Nemesis.Boxing
 
             ev.resolvedBlue = bAct;
             ev.resolvedRed = rAct;
+            if (input != null) input.ClearCombatFlags();
             return ev;
         }
 

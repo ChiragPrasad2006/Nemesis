@@ -13,12 +13,14 @@ namespace Nemesis.Boxing
 
         private RectTransform _blueHp, _blueStam, _blueGuard;
         private RectTransform _redHp, _redStam, _redGuard;
-        private Text _roundText, _clockText, _styleText, _tokensText, _netText, _winnerText;
+        private Text _roundText, _clockText, _styleText, _tokensText, _netText;
         private Text _adaptText, _adaptStatusText, _camBadgeText, _controlsHintText;
         private GameObject _cheatSheetGo;
         private Image _damageFlashImg;
         private Image _ropeDangerBottom, _flankLeft, _flankRight;
         private Text _ropeDangerText, _flankLeftText, _flankRightText;
+        private CombatRosette _rosette;
+        private PlayerInputHandler _playerInput;
 
         private bool _showControls;
         private Font _font;
@@ -58,16 +60,7 @@ namespace Nemesis.Boxing
 
             Canvas canvas = GetComponent<Canvas>();
             if (canvas == null) canvas = gameObject.AddComponent<Canvas>();
-            if (Camera.main != null)
-            {
-                canvas.renderMode = RenderMode.ScreenSpaceCamera;
-                canvas.worldCamera = Camera.main;
-                canvas.planeDistance = 0.05f;
-            }
-            else
-            {
-                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            }
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             if (GetComponent<CanvasScaler>() == null)
             {
                 CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
@@ -81,6 +74,8 @@ namespace Nemesis.Boxing
 
             // Full-screen damage flash overlay (behind HUD panels).
             _damageFlashImg = FullEdgeOverlay(root, "DamageFlash", new Color(0.95f, 0.12f, 0.08f, 0f));
+
+            BuildRosette(root);
 
             // FPP Ring / Corner / Flank awareness indicators.
             _ropeDangerBottom = EdgeStrip(root, "RopeDanger", new Vector2(0.5f, 0f), new Vector2(0, 6), new Vector2(720, 26), new Color(1f, 0.28f, 0.14f, 0.85f));
@@ -130,29 +125,30 @@ namespace Nemesis.Boxing
             // Bottom-right: compact style/controls bar (cheat-sheet toggles via H).
             RectTransform keysBar = Panel(root, "KeysBar", new Vector2(1, 0), new Vector2(-20, 18), new Vector2(440, 52));
             _styleText = Label(keysBar, "Style", "RED STYLE: ADAPTIVE (F1-F4)", 14, TextAnchor.UpperRight, new Vector2(12, -6), new Vector2(416, 20), Color.white);
-            _controlsHintText = Label(keysBar, "Hint", "[H] Controls   [V] Cam   [R] Restart", 12, TextAnchor.UpperRight, new Vector2(12, -28), new Vector2(416, 18), new Color(0.78f, 0.84f, 0.94f));
+            _controlsHintText = Label(keysBar, "Hint", "[H] Controls   [V] Cam   [Esc] Pause", 12, TextAnchor.UpperRight, new Vector2(12, -28), new Vector2(416, 18), new Color(0.78f, 0.84f, 0.94f));
 
             // Collapsible cheat sheet (above bottom-right bar, hidden by default in FPP).
             RectTransform cheatPanel = Panel(root, "CheatPanel", new Vector2(1, 0), new Vector2(-20, 78), new Vector2(480, 118));
             Label(cheatPanel, "Cheat",
                 "W/S in-out  A/D circle  Shift+S dash  Q/E pivot\n" +
-                "LMB jab  RMB cross  1 hookL  2 hookR  3 uppercut  4 body\n" +
-                "Space hi-guard  Ctrl lo-guard  Z/X slip  C duck  F feint\n" +
+                "LMB aim / hold for power  RMB guard  1 hookL  2 hookR  3 uppercut  4 body\n" +
+                "Space + A/D slip, S dash, Ctrl duck   F feint\n" +
                 "F1-F4 style  F9 adapt  V camera  H toggle help  R restart",
                 13, TextAnchor.MiddleRight, new Vector2(12, -8), new Vector2(456, 102),
                 new Color(0.88f, 0.91f, 0.97f));
             _cheatSheetGo = cheatPanel.gameObject;
             _cheatSheetGo.SetActive(false);
 
-            // Winner overlay (hidden until the bout ends).
-            _winnerText = Label(root, "Winner", "", 54, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.zero, Color.white);
-            RectTransform winRect = _winnerText.rectTransform;
-            winRect.anchorMin = new Vector2(0.5f, 0.5f);
-            winRect.anchorMax = new Vector2(0.5f, 0.5f);
-            winRect.sizeDelta = new Vector2(1100, 100);
-            winRect.anchoredPosition = Vector2.zero;
-            _winnerText.gameObject.SetActive(false);
+
+        }
+
+        private void BuildRosette(RectTransform root)
+        {
+            var go = new GameObject("Combat Rosette", typeof(RectTransform), typeof(CanvasRenderer), typeof(CombatRosette));
+            _rosette = go.GetComponent<CombatRosette>();
+            _rosette.raycastTarget = false;
+            _rosette.rectTransform.SetParent(root, false);
+            _rosette.rectTransform.sizeDelta = Vector2.one * 200;
         }
 
         private Image FullEdgeOverlay(RectTransform parent, string name, Color color)
@@ -279,6 +275,7 @@ namespace Nemesis.Boxing
         private void Update()
         {
             if (_match == null || _roundText == null) return;
+            if (_playerInput == null && _match.blueInput != null) _playerInput = _match.blueInput;
 
             if (Input.GetKeyDown(KeyCode.H))
             {
@@ -292,6 +289,10 @@ namespace Nemesis.Boxing
             SetBar(_redHp, _match.RedHp / 100f);
             SetBar(_redStam, _match.RedStamina / 100f);
             SetBar(_redGuard, _match.RedGuard / 100f);
+
+            UpdateRosette();
+            _tokensText.transform.parent.gameObject.SetActive(_showControls);
+            _adaptText.transform.parent.gameObject.SetActive(_match.AdaptRunning);
 
             _roundText.text = "ROUND " + _match.Round + " / " + _match.Rounds;
             int totalSeconds = Mathf.CeilToInt(Mathf.Max(0f, _match.SecondsLeft));
@@ -348,10 +349,6 @@ namespace Nemesis.Boxing
             if (_flankLeft != null) _flankLeft.gameObject.SetActive(isFpp && angTok == "ANG_R_FLANK_L");
             if (_flankRight != null) _flankRight.gameObject.SetActive(isFpp && angTok == "ANG_R_FLANK_R");
 
-            bool over = _match.IsMatchOver;
-            if (_winnerText.gameObject.activeSelf != over) _winnerText.gameObject.SetActive(over);
-            if (over) _winnerText.text = _match.WinnerText + "\n(press R to restart)";
-
             string adaptStatus = _match.AdaptStatus;
             if (string.IsNullOrEmpty(adaptStatus))
             {
@@ -361,6 +358,23 @@ namespace Nemesis.Boxing
             _adaptText.color = adaptStatus.StartsWith("Adapt failed")
                 ? new Color(1f, 0.45f, 0.4f)
                 : (adaptStatus.StartsWith("Adapted") ? new Color(0.45f, 0.95f, 0.7f) : new Color(1f, 0.85f, 0.45f));
+        }
+
+        private void UpdateRosette()
+        {
+            if (_rosette == null || _playerInput == null) return;
+            _rosette.enabled = !_match.IsMatchOver && Time.timeScale > 0f;
+            _rosette.Present(_playerInput, _match.LastBlueAction);
+        }
+
+        private void LateUpdate()
+        {
+            if (_match == null || _rosette == null || _match.cameraController == null) return;
+            Camera cam = _match.cameraController.GetComponent<Camera>();
+            Vector3 target = cam.WorldToViewportPoint(_match.red.transform.position + Vector3.up * 1.24f);
+            Vector2 anchor = new Vector2(Mathf.Clamp(target.x, .08f, .92f), Mathf.Clamp(target.y, .18f, .82f));
+            _rosette.rectTransform.anchorMin = _rosette.rectTransform.anchorMax = anchor;
+            _rosette.rectTransform.anchoredPosition = Vector2.zero;
         }
     }
 }

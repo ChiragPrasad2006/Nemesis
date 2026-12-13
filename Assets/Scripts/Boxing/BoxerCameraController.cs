@@ -7,6 +7,7 @@ using UnityEngine;
 
 namespace Nemesis.Boxing
 {
+    [DefaultExecutionOrder(150)]
     [RequireComponent(typeof(Camera))]
     public class BoxerCameraController : MonoBehaviour
     {
@@ -56,7 +57,7 @@ namespace Nemesis.Boxing
 
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.V))
+            if (Time.timeScale > 0f && Input.GetKeyDown(KeyCode.V))
             {
                 SetMode(!_isFpp, false);
             }
@@ -146,6 +147,7 @@ namespace Nemesis.Boxing
                 Vector3 toRed = red.transform.position - blue.transform.position;
                 toRed.y = 0f;
                 Vector3 forward = toRed.sqrMagnitude > 0.001f ? toRed.normalized : blue.transform.forward;
+                if (blue.FreeLook) forward = blue.transform.forward;
                 Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
 
                 float bobY = Mathf.Sin(Time.time * 5.2f) * 0.015f;
@@ -157,13 +159,24 @@ namespace Nemesis.Boxing
                     + right * (_slipOffset + bobX);
 
                 Vector3 lookTarget = red.transform.position + Vector3.up * (lookTargetHeight + _duckOffset * 0.25f);
+                if (blue.FreeLook) lookTarget = blue.transform.position + forward * 1.8f + Vector3.up * lookTargetHeight;
                 fppRot = Quaternion.LookRotation(lookTarget - fppPos, Vector3.up)
                     * Quaternion.Euler(_recoilPitch, 0f, _slipRoll);
             }
 
-            Quaternion tppRot = Quaternion.LookRotation(tppLookAt - tppPosition, Vector3.up);
+            Vector3 focus = tppLookAt;
+            Vector3 ringside = tppPosition;
+            if (blue != null && red != null)
+            {
+                Vector3 mid = (blue.transform.position + red.transform.position) * .5f;
+                mid.y = 0f;
+                focus += mid;
+                float distance = Vector3.Distance(blue.transform.position, red.transform.position);
+                ringside = focus + (tppPosition - tppLookAt).normalized * Mathf.Max(4.2f, distance * .95f + 1.6f);
+            }
+            Quaternion tppRot = Quaternion.LookRotation(focus - ringside, Vector3.up);
 
-            Vector3 pos = Vector3.Lerp(tppPosition, fppPos, _blend);
+            Vector3 pos = Vector3.Lerp(ringside, fppPos, _blend);
             Quaternion rot = Quaternion.Slerp(tppRot, fppRot, _blend);
 
             if (_shakeAmp > 0.0005f)
