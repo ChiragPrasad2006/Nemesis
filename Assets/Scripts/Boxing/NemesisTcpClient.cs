@@ -35,6 +35,13 @@ namespace Nemesis.Boxing
     }
 
     [Serializable]
+    public class AdaptRequest
+    {
+        public string cmd;
+        public string bout_path;
+    }
+
+    [Serializable]
     public class ServerResponse
     {
         public bool ok;
@@ -46,6 +53,14 @@ namespace Nemesis.Boxing
         public string red_style;
         public int[] masked;
         public bool pong;
+        // Phase 5: adaptation result fields.
+        public bool loaded;
+        public string model_path;
+        public float warmup_ms;
+        public int version;
+        public int turns_relabeled;
+        public int turns_total;
+        public float total_s;
     }
 
     public class ServerReply
@@ -66,6 +81,8 @@ namespace Nemesis.Boxing
 
         private readonly ConcurrentQueue<string> _outbox = new ConcurrentQueue<string>();
         private readonly ConcurrentQueue<ServerReply> _inbox = new ConcurrentQueue<ServerReply>();
+        private readonly ConcurrentQueue<ServerReply> _adaptInbox = new ConcurrentQueue<ServerReply>();
+        private volatile bool _adaptRunning;
         private TcpClient _client;
         private NetworkStream _stream;
         private StreamWriter _writer;
@@ -245,6 +262,89 @@ namespace Nemesis.Boxing
             };
             return Send(JsonUtility.ToJson(request));
         }
+
+        /// <summary>
+        /// Start a post-battle adaptation on a dedicated background connection.
+        ///
+        /// The adaptation (relabel -> QLoRA -> merge -> Q4_K_M export -> reload)
+        /// takes minutes, so it runs on its own socket: the fight channel stays
+        /// free and the Unity main thread never blocks. The server answers
+        /// {"ok": false, "error": "adapting"} to any step request that arrives
+        /// while the model is being swapped.
+        /// </summary>
+        public bool SendAdapt(string boutPath)
+        {
+            if (string.IsNullOrEmpty(boutPath))
+            {
+                Debug.LogError("SendAdapt needs a bout path");
+                return false;
+            }
+            if (_adaptRunning)
+            {
+                Debug.LogWarning("an adaptation is already running");
+                return false;
+            }
+            _adaptRunning = true;
+            var request = JsonUtility.ToJson(new AdaptRequest { cmd = "adapt", bout_path = boutPath });
+            var worker = new Thread(() => RunAdapt(request));
+            worker.IsBackground = true;
+            worker.Name = "NemesisAdaptClient";
+            worker.Start();
+            return true;
+        }
+
+        private void RunAdapt(string requestJson)
+        {
+            ServerReply reply;
+            try
+            {
+                using (var client = new TcpClient())
+                {
+                    client.NoDelay = true;
+                    // The adaptation can run for many minutes.
+                    client.ReceiveTimeout = 30 * 60 * 1000;
+                    client.SendTimeout = 30 * 60 * 1000;
+                    client.Connect(host, port);
+                    using (var stream = client.GetStream())
+                    using (var writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" })
+                    using (var reader = new StreamReader(stream, Encoding.UTF8))
+                    {
+                        double t0 = DateTime.UtcNow.Ticks / (double)TimeSpan.TicksPerMillisecond;
+                        writer.WriteLine(requestJson);
+                        writer.Flush();
+                        string response = reader.ReadLine();
+                        double rtt = DateTime.UtcNow.Ticks / (double)TimeSpan.TicksPerMillisecond - t0;
+                        if (response == null)
+                        {
+                            throw new IOException("server closed the connection during adaptation");
+                        }
+                        reply = new ServerReply { seq = -1, json = response, rttMs = rtt };
+                    }
+                }
+            }
+            catch (Exception exc)
+            {
+                reply = new ServerReply { seq = -1, transportError = true, error = exc.Message };
+            }
+            finally
+            {
+                _adaptRunning = false;
+            }
+            _adaptInbox.Enqueue(reply);
+        }
+
+        /// <summary>Poll the adaptation result from the Unity main thread.</summary>
+        public bool TryReadAdapt(out ServerReply reply)
+        {
+            if (_adaptInbox.TryDequeue(out reply))
+            {
+                return true;
+            }
+            reply = null;
+            return false;
+        }
+
+        public bool AdaptRunning { get { return _adaptRunning; } }
 
         // Called from the Unity main thread only.
         public bool TryRead(out ServerReply reply)

@@ -1,0 +1,129 @@
+{
+  "timestamp": "2026-12-12T17:29:20",
+  "device": "NVIDIA GeForce RTX 5060 Ti",
+  "start_adapter": "C:\\Users\\Kmai1\\Documents\\GitHub\\Nemesis\\ai_training\\checkpoints\\gemma3_qlora\\best",
+  "out_adapter": "D:\\MLops\\nemesis_exports\\adapted\\latest_adapter",
+  "out_gguf": "D:\\MLops\\nemesis_exports\\adapted\\nemesis_gemma3_1b_adapted_q4_k_m.gguf",
+  "backups": [
+    "D:\\MLops\\nemesis_exports\\adapted\\v1"
+  ],
+  "replay_mix": "D:\\MLops\\nemesis_exports\\adapted\\replay_mix.jsonl",
+  "replay_windows": 400,
+  "relabel_s": 0.1,
+  "train_s": 402.9,
+  "merge_s": 209.5,
+  "fix_tokenizer_s": 1.9,
+  "quantize_s": 44.4,
+  "merge_quant_s": 255.8,
+  "total_s": 658.8,
+  "peak_vram_gb": 1.7740812301635742,
+  "training": {
+    "steps_completed": 120,
+    "max_steps": 120,
+    "learning_rate": 5e-05,
+    "micro_batch_size": 2,
+    "grad_accum": 4,
+    "effective_batch_size": 8,
+    "warmup_steps": 6,
+    "trainable_parameters": 13045760,
+    "peak_vram_gb": 1.7740812301635742,
+    "wall_seconds": 402.9,
+    "history": [
+      {
+        "step": 10,
+        "loss": 1.279855903983116,
+        "lr": 4.991888170890841e-05,
+        "peak_vram_gb": 1.7740812301635742,
+        "seconds_per_step": 2.5887715339660646
+      },
+      {
+        "step": 20,
+        "loss": 1.1210405945777893,
+        "lr": 4.849214197843005e-05,
+        "peak_vram_gb": 1.7740812301635742,
+        "seconds_per_step": 2.3052714586257936
+      },
+      {
+        "step": 30,
+        "loss": 1.078560782968998,
+        "lr": 4.538692125944823e-05,
+        "peak_vram_gb": 1.7740812301635742,
+        "seconds_per_step": 2.1771090269088744
+      },
+      {
+        "step": 40,
+        "loss": 1.0864116750657558,
+        "lr": 4.0837551926379615e-05,
+        "peak_vram_gb": 1.7740812301635742,
+        "seconds_per_step": 2.0941985130310057
+      },
+      {
+        "step": 50,
+        "loss": 0.9029361307621002,
+        "lr": 3.51873475837611e-05,
+        "peak_vram_gb": 1.7740812301635742,
+        "seconds_per_step": 2.144642391204834
+      },
+      {
+        "step": 60,
+        "loss": 0.9276625789701939,
+        "lr": 2.8862695248609388e-05,
+        "peak_vram_gb": 1.7740812301635742,
+        "seconds_per_step": 2.6921608169873554
+      },
+      {
+        "step": 70,
+        "loss": 0.9337837480008602,
+        "lr": 2.2340878480832565e-05,
+        "peak_vram_gb": 1.7740812301635742,
+        "seconds_per_step": 3.0338218007768902
+      },
+      {
+        "step": 80,
+        "loss": 0.9169958546757698,
+        "lr": 1.611405965696041e-05,
+        "peak_vram_gb": 1.7740812301635742,
+        "seconds_per_step": 3.3108653247356417
+      },
+      {
+        "step": 90,
+        "loss": 1.0042916707694531,
+        "lr": 1.0652139428866306e-05,
+        "peak_vram_gb": 1.7740812301635742,
+        "seconds_per_step": 3.3997646861606174
+      },
+      {
+        "step": 100,
+        "loss": 0.942247013375163,
+        "lr": 6.367296141264947e-06,
+        "peak_vram_gb": 1.7740812301635742,
+        "seconds_per_step": 3.308071575164795
+      },
+      {
+        "step": 110,
+        "loss": 0.8443127430975437,
+        "lr": 3.5828812053616974e-06,
+        "peak_vram_gb": 1.7740812301635742,
+        "seconds_per_step": 3.3839219136671588
+      },
+      {
+        "step": 120,
+        "loss": 0.9275870032608509,
+        "lr": 2.509017708157404e-06,
+        "peak_vram_gb": 1.7740812301635742,
+        "seconds_per_step": 3.35771203438441
+      }
+    ]
+  },
+  "verification": {
+    "path": "D:\\MLops\\nemesis_exports\\adapted\\nemesis_gemma3_1b_adapted_q4_k_m.gguf",
+    "size_mb": 768.7,
+    "quantization": "Q4_K_M",
+    "model_desc": "gemma3 1B Q4_K - Medium",
+    "token_map_ok": true
+  },
+  "cleanup": {
+    "merged_deleted": true,
+    "f16_deleted": true
+  }
+}

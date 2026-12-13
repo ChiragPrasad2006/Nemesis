@@ -44,6 +44,15 @@ namespace Nemesis.Boxing
         private string _statusLine = "starting";
         private readonly System.Random _rng = new System.Random(20241);
 
+        // Phase 5: post-battle adaptive learning.
+        private readonly BoutRecorder _recorder = new BoutRecorder();
+        private int _turnCounter;
+        private string _lastBoutPath = "";
+        private string _adaptStatus = "";
+        private int _adaptVersion;
+        private float _adaptTotalSeconds;
+        private int _adaptTurnsRelabeled;
+
         public int Round { get { return _round; } }
         public int Rounds { get { return RingStateSerializer.Rounds; } }
         public float SecondsLeft { get { return _ticksLeft * tickSeconds; } }
@@ -55,6 +64,12 @@ namespace Nemesis.Boxing
         public string StatusLine { get { return _statusLine; } }
         public bool IsMatchOver { get { return _phase == Phase.MatchOver; } }
         public string WinnerText { get; private set; }
+        public string LastBoutPath { get { return _lastBoutPath; } }
+        public string AdaptStatus { get { return _adaptStatus; } }
+        public bool AdaptRunning { get { return aiClient != null && aiClient.AdaptRunning; } }
+        public int AdaptVersion { get { return _adaptVersion; } }
+        public float AdaptTotalSeconds { get { return _adaptTotalSeconds; } }
+        public int AdaptTurnsRelabeled { get { return _adaptTurnsRelabeled; } }
 
         private void Start()
         {
@@ -73,6 +88,8 @@ namespace Nemesis.Boxing
         public void BeginMatch()
         {
             _round = 1;
+            _turnCounter = 0;
+            _recorder.Begin(redStyle);
             ResetRound();
             _phase = Phase.Idle;
             _tickStart = Time.time;
@@ -119,6 +136,11 @@ namespace Nemesis.Boxing
                 while (aiClient.TryRead(out reply))
                 {
                     HandleReply(reply);
+                }
+                ServerReply adaptReply;
+                while (aiClient.TryReadAdapt(out adaptReply))
+                {
+                    HandleAdaptReply(adaptReply);
                 }
             }
 
@@ -179,6 +201,66 @@ namespace Nemesis.Boxing
             if (Input.GetKeyDown(KeyCode.F2)) SetStyle(BoxingStyles.Counter);
             if (Input.GetKeyDown(KeyCode.F3)) SetStyle(BoxingStyles.Swarmer);
             if (Input.GetKeyDown(KeyCode.F4)) SetStyle(BoxingStyles.Outboxer);
+            if (Input.GetKeyDown(KeyCode.F9)) TriggerAdapt();
+        }
+
+        /// <summary>
+        /// Start the post-battle adaptation of the last recorded bout.
+        ///
+        /// The request is sent on the client's dedicated background socket, so
+        /// the Unity main thread keeps running while the server reloads the
+        /// model.
+        /// </summary>
+        public void TriggerAdapt()
+        {
+            if (aiClient == null)
+            {
+                _adaptStatus = "Adapt failed: no AI link";
+                return;
+            }
+            if (string.IsNullOrEmpty(_lastBoutPath))
+            {
+                _adaptStatus = "Adapt failed: no recorded bout";
+                return;
+            }
+            if (aiClient.AdaptRunning)
+            {
+                _adaptStatus = "Adapting...";
+                return;
+            }
+            if (aiClient.SendAdapt(_lastBoutPath))
+            {
+                _adaptStatus = "Adapting...";
+            }
+            else
+            {
+                _adaptStatus = "Adapt failed: request rejected";
+            }
+        }
+
+        private void HandleAdaptReply(ServerReply reply)
+        {
+            if (reply.transportError)
+            {
+                _adaptStatus = "Adapt failed: " + reply.error;
+                return;
+            }
+            var response = NemesisTcpClient.Parse(reply.json);
+            if (response == null || !response.ok)
+            {
+                _adaptStatus = "Adapt failed: " + (response != null ? response.error : "bad json");
+                return;
+            }
+            _adaptVersion = response.version;
+            _adaptTotalSeconds = response.total_s;
+            _adaptTurnsRelabeled = response.turns_relabeled;
+            float aiMs = response.warmup_ms > 0f
+                ? response.warmup_ms
+                : (aiClient != null ? aiClient.LastRttMs : 0f);
+            _adaptStatus = "Adapted v" + response.version + " ready | warmup "
+                + aiMs.ToString("F1") + " ms";
+            // A new model is loaded, so the fight session must start clean.
+            SendReset();
         }
 
         private void HandleReply(ServerReply reply)
@@ -251,6 +333,9 @@ namespace Nemesis.Boxing
         {
             if (blue == null || red == null) return;
 
+            float blueHpBefore = blue.State.hp;
+            float redHpBefore = red.State.hp;
+
             CombatResolver.FaceOff(blue.State, red.State);
             TurnEvents events = CombatResolver.Resolve(
                 blue.State, red.State, _blueAction, redAction, _rng);
@@ -263,6 +348,8 @@ namespace Nemesis.Boxing
             Animate(red, events.resolvedRed, events.redStaggered, events.blueStaggered);
 
             ApplyHitFeedback(events);
+
+            RecordTurn(events, blueHpBefore, redHpBefore);
 
             _ticksLeft--;
             _tickStart = Time.time;
@@ -280,6 +367,40 @@ namespace Nemesis.Boxing
                 _phaseTimer = 1.2f;
                 _statusLine = "end of round " + _round;
             }
+        }
+
+        /// <summary>
+        /// Append the resolved turn to the bout log.
+        ///
+        /// The observation tokens are the ones that were *sent* to the AI, so
+        /// the log keeps the simulator's no-leak order (RED_ACT before
+        /// BLUE_ACT). Damage is the HP delta of this turn only.
+        /// </summary>
+        private void RecordTurn(TurnEvents events, float blueHpBefore, float redHpBefore)
+        {
+            bool guardBroken = false;
+            for (int i = 0; i < events.events.Count; i++)
+            {
+                if (events.events[i].StartsWith("guard_break:red"))
+                {
+                    guardBroken = true;
+                    break;
+                }
+            }
+            string staminaGated = (_lastObs != null && _lastObs.Length == 7 && _lastObs[3] == "RS_LOW")
+                ? "RS_LOW"
+                : "";
+            _recorder.RecordTurn(
+                _turnCounter,
+                _round,
+                _lastObs,
+                events.resolvedRed,
+                events.resolvedBlue,
+                redHpBefore - red.State.hp,
+                blueHpBefore - blue.State.hp,
+                guardBroken,
+                staminaGated);
+            _turnCounter++;
         }
 
         private void Animate(BoxerController boxer, string action, bool staggered, bool opponentStaggered)
@@ -308,13 +429,19 @@ namespace Nemesis.Boxing
         {
             _phase = Phase.MatchOver;
             if (blue == null || red == null) return;
+            string winner = "draw";
             if (blue.State.IsDown && !red.State.IsDown) WinnerText = "RED WINS BY KO";
             else if (red.State.IsDown && !blue.State.IsDown) WinnerText = "BLUE WINS BY KO";
             else if (blue.State.hp > red.State.hp) WinnerText = "BLUE WINS ON POINTS";
             else if (red.State.hp > blue.State.hp) WinnerText = "RED WINS ON POINTS";
             else WinnerText = "DRAW";
+            if (WinnerText.StartsWith("RED")) winner = "red";
+            else if (WinnerText.StartsWith("BLUE")) winner = "blue";
             _statusLine = WinnerText;
             if (blueInput != null) blueInput.SetEnabled(false);
+
+            // Phase 5: persist the bout so the relabeler can pick it up.
+            _lastBoutPath = _recorder.Write(winner, _round);
         }
 
         public float BlueHp { get { return blue != null ? blue.State.hp : 0f; } }

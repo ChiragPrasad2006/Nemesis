@@ -114,6 +114,16 @@ def available_models() -> Dict[str, Path]:
     return found
 
 
+def release_gpu_memory() -> int:
+    """Free every cached GGUF from CUDA VRAM.
+
+    The Phase 5 handshake: on an 8 GB card the quantised model and the QLoRA
+    update cannot both live on the GPU, so the inference model has to be out
+    of VRAM before the training starts. Returns the number of models freed.
+    """
+    return _SharedModel.release_all()
+
+
 def resolve_model_path(quant: str | os.PathLike | None = None) -> Path:
     """Resolve a quantisation name (``Q4_K_M`` / ``Q8_0``) or an explicit path."""
     if quant is None:
@@ -214,6 +224,32 @@ class _SharedModel:
             return name
         return Path(self.path).stem
 
+    def release(self) -> None:
+        """Free the llama model, releasing its CUDA VRAM.
+
+        The model is only freed when nothing references it any more, so a
+        connection that still holds a context keeps working.
+        """
+        if self.model and self.references <= 0:
+            self.lib.lib.llama_model_free(self.model)
+            self.model = None
+
+    @classmethod
+    def release_all(cls) -> int:
+        """Free every cached model that has no live reference.
+
+        Returns the number of models that were freed. This is the VRAM
+        handshake the Phase 5 adaptation needs: the GGUF must be out of the
+        GPU before the QLoRA update starts.
+        """
+        freed = 0
+        for key, shared in list(cls._cache.items()):
+            if shared.references <= 0 and shared.model:
+                shared.release()
+                del cls._cache[key]
+                freed += 1
+        return freed
+
 
 # -------------------------------------------------------------------- engine
 class Gemma3GGUFEngine:
@@ -259,6 +295,9 @@ class Gemma3GGUFEngine:
         self._token_ids = self._resolve_token_ids(verify=verify_token_map)
         self._warm = False
         self._ctx_peak = 0
+        #: Bumped by the server on every model swap; a session engine whose
+        #: generation is stale is rebuilt from the newly loaded model.
+        self.generation = 0
         #: (n_ctx - header - observation tokens) // 9 == 41 for a 380 window.
         self.max_turns = max(
             1, (self.window_tokens - HEADER_TOKENS - OBS_SLOTS) // TURN_TOKENS

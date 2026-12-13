@@ -10,11 +10,18 @@ Request (client -> server)
 ``{"cmd": "step", "prev_blue_act": "A_JAB", "obs": ["D_MID", ...7 tokens...],
    "red_stam": "RS_HIGH", "temperature": 0.3}``
 ``{"cmd": "health"}``
+``{"cmd": "unload"}`` - free the GGUF model + context from CUDA VRAM
+``{"cmd": "reload", "model_path": "D:\\...\\adapted_q4_k_m.gguf"}`` - load a GGUF
+``{"cmd": "adapt", "bout_path": "C:\\...\\bout_20261212_101500.json"}`` -
+   run the whole post-battle pipeline (relabel -> QLoRA -> merge -> Q4_K_M
+   -> reload)
 
 Response (server -> client)
 ---------------------------
 ``{"ok": true, "latency_ms": 0.42, "ctx_len": 371, ...}``
 ``{"ok": false, "error": "...", "latency_ms": 0.1}``
+``{"ok": false, "error": "adapting"}`` - a step arrived while the model was
+   being swapped.
 
 The 7 observation tokens may be given as symbols or as boxing ids ``0..62``.
 """
@@ -28,8 +35,20 @@ CMD_STEP = "step"
 CMD_HEALTH = "health"
 CMD_PING = "ping"
 CMD_SHUTDOWN = "shutdown"
+CMD_UNLOAD = "unload"
+CMD_RELOAD = "reload"
+CMD_ADAPT = "adapt"
 
-KNOWN_COMMANDS = (CMD_RESET, CMD_STEP, CMD_HEALTH, CMD_PING, CMD_SHUTDOWN)
+KNOWN_COMMANDS = (
+    CMD_RESET,
+    CMD_STEP,
+    CMD_HEALTH,
+    CMD_PING,
+    CMD_SHUTDOWN,
+    CMD_UNLOAD,
+    CMD_RELOAD,
+    CMD_ADAPT,
+)
 
 #: Number of observation tokens in a turn.
 OBS_TOKENS = 7
@@ -87,6 +106,30 @@ def parse_step(request: Dict[str, Any]) -> Tuple[Optional[str | int], List[str |
     if prev_blue is not None and not isinstance(prev_blue, (str, int)):
         raise ProtocolError("prev_blue_act must be a symbol, an integer id or null")
     return prev_blue, list(obs), stamp, float(temperature)
+
+
+def parse_reload(request: Dict[str, Any]) -> Optional[str]:
+    """Validate a ``reload`` request -> the GGUF path (``None`` = the default).
+
+    An empty string is rejected: ``""`` would resolve to the current working
+    directory rather than to a model.
+    """
+    path = request.get("model_path")
+    if path is None:
+        return None
+    if not isinstance(path, str):
+        raise ProtocolError("model_path must be a string")
+    if not path.strip():
+        raise ProtocolError("model_path must not be empty")
+    return path
+
+
+def parse_adapt(request: Dict[str, Any]) -> str:
+    """Validate an ``adapt`` request -> the bout JSON path."""
+    path = request.get("bout_path")
+    if not isinstance(path, str) or not path.strip():
+        raise ProtocolError("bout_path must be a non-empty string")
+    return path
 
 
 def ok(**fields: Any) -> Dict[str, Any]:

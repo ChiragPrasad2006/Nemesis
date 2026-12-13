@@ -8,11 +8,14 @@ from typing import Dict, Optional, Sequence, Tuple
 
 from ..actions import (
     ACTIONS,
+    CHAIN_PATTERNS,
     COUNTER_PAIRS,
     DEFENCE_NAMES,
     LOW_STAMINA_GATE,
     STRIKE_NAMES,
+    answers_for,
     counters_for,
+    defense_outcome,
     legal_actions,
 )
 from ..vocab import SYMBOL_TO_ID
@@ -27,11 +30,164 @@ STYLE_KEY = {
 }
 FUNDAMENTAL_TURNS = 9  # adaptive plays safe fundamentals for turns 0-8
 
+#: Representative stamina value per stamina token, used to evaluate the
+#: legality gate from a token alone (the recorded bouts only store tokens).
+STAMINA_VALUES: Dict[str, float] = {
+    "RS_HIGH": 80.0,
+    "RS_MID": 45.0,
+    "RS_LOW": 10.0,   # below LOW_STAMINA_GATE (30.0) -> the gate is active
+}
+
+
+def _build_counter_answers() -> Dict[str, str]:
+    """The punish the simulator rewards after a clean evade.
+
+    ``resolution.py`` opens a one-turn counter window when the defender
+    *evades* (a slip or a duck - a block does not evade), and the next strike
+    is multiplied by the matching entry of ``COUNTER_PAIRS`` / the chain
+    patterns. The answers are therefore read straight off those tables:
+
+    * ``D_DUCK``  -> ``A_UPP`` (``COUNTER_PAIRS``, 1.5x damage)
+    * ``D_SLIP_L`` -> ``A_HKL`` (chain ``("D_SLIP_L", "A_HKL")``, 1.4x)
+    * ``D_SLIP_R`` -> ``A_CRS`` (chain ``("D_SLIP_R", "A_CRS")``, 1.4x)
+    """
+    answers: Dict[str, str] = {}
+    for defence, (attack, _mult) in COUNTER_PAIRS.items():
+        answers.setdefault(defence, attack)
+    for pattern, (_dmg, _guard) in CHAIN_PATTERNS.items():
+        if len(pattern) == 2 and pattern[0].startswith("D_") and pattern[1].startswith("A_"):
+            answers.setdefault(pattern[0], pattern[1])
+    return answers
+
+
+#: The counter-punch each evade-style defence sets up.
+COUNTER_ANSWERS: Dict[str, str] = _build_counter_answers()
+
+#: The defences that *evade* (and therefore open a counter window). A block
+#: only chips damage, so the simulator's counter style prefers these.
+EVADE_DEFENCES: Tuple[str, ...] = ("D_SLIP_L", "D_SLIP_R", "D_DUCK")
+
+
+def legal_counter_for(
+    obs_tokens: Sequence[str],
+    blue_recent: Sequence[str],
+    red_recent: Sequence[str],
+    stamina_token: str,
+) -> Optional[str]:
+    """The legal optimal counter for Red, or ``None`` when there is no read.
+
+    This is the shared "what *should* Red have played?" oracle used by the
+    Phase 5 relabeler. It only ever looks at information Red could have had
+    at decision time:
+
+    * ``obs_tokens`` - the 7 observation tokens of the current turn,
+    * ``blue_recent`` - Blue's actions from **finished** turns only,
+    * ``red_recent``  - Red's own actions from finished turns only.
+
+    The current turn's Blue action is deliberately *not* an input: Red commits
+    before Blue is revealed, so a counter derived from it would be a leak.
+
+    The reads are ordered by what the simulator actually rewards:
+
+    1. **Punish an open counter window.** ``resolution.py`` opens a one-turn
+       window when Red *evades*; the counter-punch is then worth 1.4x-1.5x
+       damage, which beats any defence.
+    2. **Read Blue's habit** from the rolling history and answer it with a
+       clean defence - preferring the evade-style defences, because they open
+       the counter window for the next turn.
+    3. **Punish Blue's last unanswered strike.**
+    4. **Block a telegraphed heavy punch.**
+
+    The stamina gate is respected strictly: when the stamina token is
+    ``RS_LOW`` the three gated moves (``M_DASH``, ``A_HKR``, ``A_UPP``) are
+    never returned.
+
+    Returns the action symbol, or ``None`` when no counter can be read.
+    """
+    if len(obs_tokens) != 7:
+        raise ValueError("obs_tokens must hold exactly 7 tokens")
+
+    legal = set(legal_actions(STAMINA_VALUES[stamina_token]))
+
+    # 1. Red's counter window is open: punish it.
+    #    ``resolution.py`` opens a one-turn window when the defender *evades*,
+    #    and the counter-punch is then worth 1.4x-1.5x damage - more than any
+    #    defence. This is the simulator's own counter mechanic, so it outranks
+    #    every other read.
+    if red_recent and blue_recent:
+        last_red = red_recent[-1]
+        last_blue = blue_recent[-1]
+        if (
+            ACTIONS[last_blue].kind == "strike"
+            and defense_outcome(last_red, last_blue) == "evade"
+        ):
+            punish = COUNTER_ANSWERS.get(last_red)
+            if punish is not None and punish in legal:
+                return punish
+
+    # 2. Read Blue's habit from the rolling history (past turns only).
+    habit, count = predict_blue_habit(blue_recent)
+    if habit is not None and ACTIONS[habit].kind == "strike":
+        # A clean defence that beats the habit strike is the best read. The
+        # evade-style defences come first: they open the counter window that
+        # the next turn's punish comes from, while a block only chips damage.
+        defences = [d for d in counters_for(habit) if d in legal]
+        if defences:
+            for d in EVADE_DEFENCES + ("D_BLK_HI",):
+                if d in defences:
+                    return d
+            return defences[0]
+
+    # 3. Blue's last action was a strike that Red did not answer: punish it.
+    if blue_recent:
+        last_blue = blue_recent[-1]
+        if ACTIONS[last_blue].kind == "strike":
+            answered = bool(
+                red_recent
+                and red_recent[-1] in counters_for(last_blue)
+            )
+            if not answered:
+                answers = [a for a in answers_for(last_blue) if a in legal]
+                if answers:
+                    return answers[0]
+                for d in ("D_BLK_HI", "D_DUCK"):
+                    if d in legal:
+                        return d
+
+    # 4. Blue is winding up: block it.
+    if obs_tokens[4] == "ST_BLUE_WINDUP" and "D_BLK_HI" in legal:
+        return "D_BLK_HI"
+
+    return None
+
 
 def _range_fit(dist: float, reach: float) -> float:
     if dist <= reach:
         return 1.0
     return max(0.04, 1.0 - (dist - reach) * 1.15)
+
+
+def predict_blue_habit(blue_recent: Sequence[str]) -> Tuple[Optional[str], int]:
+    """Rolling action n-gram read: what Blue does *next* after its last action.
+
+    This is the no-leak counter signal of the Phase 5 relabeler: it only ever
+    looks at Blue actions from *finished* turns, never at the action Blue is
+    about to take in the turn being relabelled.
+
+    Returns ``(predicted_action, count)``; ``(None, 0)`` when the history is
+    too short or too varied to read a habit from.
+    """
+    hist = list(blue_recent[-6:])
+    if len(hist) < 3:
+        return None, 0
+    last = hist[-1]
+    followers = [hist[i + 1] for i in range(len(hist) - 1) if hist[i] == last]
+    if followers:
+        action, count = Counter(followers).most_common(1)[0]
+        if count >= 2:
+            return action, count
+    action, count = Counter(hist).most_common(1)[0]
+    return (action, count) if count >= 2 else (None, 0)
 
 
 class RedPolicy:

@@ -1,0 +1,153 @@
+{
+  "device": "NVIDIA GeForce RTX 5060 Ti",
+  "base_model": "Q4_K_M",
+  "adapted_model": "D:\\MLops\\nemesis_exports\\adapted\\nemesis_gemma3_1b_adapted_q4_k_m.gguf",
+  "seed": 20240,
+  "relabel": {
+    "turns_total": 1800,
+    "turns_relabeled": 946,
+    "turns_retained": 854,
+    "illegal_relabels": 0,
+    "bouts": 3,
+    "bouts_detail": [
+      {
+        "bout_id": "bout_eval_00",
+        "path": "D:\\MLops\\nemesis_exports\\adapted\\eval_bouts\\bout_eval_00.json",
+        "winner": "blue",
+        "rounds_played": 3,
+        "turns": 600,
+        "turns_relabeled": 311,
+        "turns_retained": 289,
+        "windows": 15
+      },
+      {
+        "bout_id": "bout_eval_01",
+        "path": "D:\\MLops\\nemesis_exports\\adapted\\eval_bouts\\bout_eval_01.json",
+        "winner": "blue",
+        "rounds_played": 3,
+        "turns": 600,
+        "turns_relabeled": 315,
+        "turns_retained": 285,
+        "windows": 15
+      },
+      {
+        "bout_id": "bout_eval_02",
+        "path": "D:\\MLops\\nemesis_exports\\adapted\\eval_bouts\\bout_eval_02.json",
+        "winner": "blue",
+        "rounds_played": 3,
+        "turns": 600,
+        "turns_relabeled": 320,
+        "turns_retained": 280,
+        "windows": 15
+      }
+    ],
+    "player_windows": 45,
+    "core_windows_sampled": 300,
+    "mix": {
+      "total_windows": 400,
+      "player_windows": 100,
+      "core_windows": 300,
+      "player_fraction": 0.25,
+      "player_source_windows": 45,
+      "player_upsampled": 55
+    },
+    "output": "D:\\MLops\\nemesis_exports\\adapted\\replay_mix.jsonl",
+    "windows_written": 400,
+    "wall_seconds": 0.1
+  },
+  "pipeline": {
+    "relabel_s": 0.1,
+    "train_s": 402.9,
+    "merge_s": 209.5,
+    "fix_tokenizer_s": 1.9,
+    "quantize_s": 44.4,
+    "merge_quant_s": 255.8,
+    "total_s": 658.8,
+    "peak_vram_gb": 1.7740812301635742,
+    "out_adapter": "D:\\MLops\\nemesis_exports\\adapted\\latest_adapter",
+    "out_gguf": "D:\\MLops\\nemesis_exports\\adapted\\nemesis_gemma3_1b_adapted_q4_k_m.gguf",
+    "device": "NVIDIA GeForce RTX 5060 Ti"
+  },
+  "before": {
+    "bouts": 20,
+    "red_win_rate": 0.0,
+    "red_wins": 0,
+    "counter_rate": 0.0,
+    "counter_rate_per_strike": 0.0,
+    "evasion_rate": 0.85975,
+    "counter_evasion_rate": 0.85975,
+    "counter_hits": 10317,
+    "defence_hits": 10317,
+    "punish_hits": 0,
+    "punish_opportunities": 3430,
+    "counter_turns": 12000,
+    "illegal_gated_proposed": 0,
+    "rs_low_decisions": 40,
+    "avg_turns": 600.0,
+    "wall_seconds": 100.8,
+    "label": "before/exploit",
+    "model_path": "D:\\MLops\\nemesis_exports\\gguf\\nemesis_gemma3_1b_q4_k_m.gguf"
+  },
+  "core_before": {
+    "label": "before/core",
+    "bouts": 40,
+    "red_win_rate": 0.675,
+    "red_wins": 27,
+    "illegal_gated_proposed": 0,
+    "rs_low_decisions": 11807,
+    "wall_seconds": 181.2
+  },
+  "after": {
+    "bouts": 20,
+    "red_win_rate": 1.0,
+    "red_wins": 20,
+    "counter_rate": 0.8889966068831798,
+    "counter_rate_per_strike": 0.3651204459486363,
+    "evasion_rate": 0.4722277523392395,
+    "counter_evasion_rate": 0.8373481982878758,
+    "counter_hits": 2372,
+    "defence_hits": 2372,
+    "punish_hits": 1834,
+    "punish_opportunities": 2063,
+    "counter_turns": 5023,
+    "illegal_gated_proposed": 0,
+    "rs_low_decisions": 6291,
+    "avg_turns": 346.4,
+    "wall_seconds": 56.6,
+    "label": "after/exploit",
+    "model_path": "D:\\MLops\\nemesis_exports\\adapted\\nemesis_gemma3_1b_adapted_q4_k_m.gguf"
+  },
+  "core_after": {
+    "label": "after/core",
+    "bouts": 40,
+    "red_win_rate": 0.675,
+    "red_wins": 27,
+    "illegal_gated_proposed": 0,
+    "rs_low_decisions": 11696,
+    "wall_seconds": 179.7
+  },
+  "tcp": {
+    "turns": 50,
+    "errors": 0,
+    "illegal_moves": 0,
+    "mean_ms": 6.6395,
+    "p95_ms": 12.4362,
+    "max_ms": 15.7951
+  },
+  "checks": {
+    "counter rate improved (open window punished)": true,
+    "win rate lifted against the exploit": true,
+    "no catastrophic forgetting (win rate drop <= 0.05)": true,
+    "mean TCP RTT < 10 ms": true,
+    "0 illegal moves over the TCP run": true,
+    "0 illegal relabels": true
+  },
+  "lifts": {
+    "win_rate": 1.0,
+    "counter_rate": 0.8889966068831798,
+    "evasion_rate": -0.3875222476607605,
+    "counter_evasion_rate": -0.022401801712124247,
+    "core_win_rate_drop": 0.0
+  },
+  "wall_seconds": 522.9
+}

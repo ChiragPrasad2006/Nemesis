@@ -13,6 +13,7 @@ namespace Nemesis.Boxing
         private RectTransform _blueHp, _blueStam, _blueGuard;
         private RectTransform _redHp, _redStam, _redGuard;
         private Text _roundText, _clockText, _styleText, _tokensText, _netText, _winnerText;
+        private Text _adaptText, _adaptStatusText;
 
         private Font _font;
         private static readonly Color PanelColor = new Color(0.04f, 0.05f, 0.07f, 0.78f);
@@ -91,19 +92,26 @@ namespace Nemesis.Boxing
             _clockText = Label(clockPanel, "Clock", "1:30", 34, TextAnchor.UpperCenter, new Vector2(10, -36), new Vector2(400, 48), Color.white);
 
             // Bottom-left: tokens + live link.
-            RectTransform infoPanel = Panel(root, "InfoPanel", new Vector2(0, 0), new Vector2(20, 20), new Vector2(720, 170));
-            _tokensText = Label(infoPanel, "Tokens", "", 16, TextAnchor.UpperLeft, new Vector2(16, -12), new Vector2(690, 100), Color.white);
-            _netText = Label(infoPanel, "Net", "", 16, TextAnchor.UpperLeft, new Vector2(16, -112), new Vector2(690, 46), Color.Lerp(Color.white, BlueColor, 0.5f));
+            RectTransform infoPanel = Panel(root, "InfoPanel", new Vector2(0, 0), new Vector2(20, 20), new Vector2(680, 210));
+            _tokensText = Label(infoPanel, "Tokens", "", 16, TextAnchor.UpperLeft, new Vector2(16, -12), new Vector2(650, 100), Color.white);
+            _netText = Label(infoPanel, "Net", "", 16, TextAnchor.UpperLeft, new Vector2(16, -112), new Vector2(650, 46), Color.Lerp(Color.white, BlueColor, 0.5f));
+
+            // Bottom-centre: the post-battle adaptation trigger + live status.
+            RectTransform adaptPanel = Panel(root, "AdaptPanel", new Vector2(0.5f, 0), new Vector2(0, 20), new Vector2(460, 64));
+            _adaptText = Label(adaptPanel, "Adapt", "ADAPT AI (F9)", 18, TextAnchor.UpperCenter,
+                new Vector2(10, -8), new Vector2(440, 26), new Color(1f, 0.85f, 0.45f));
+            _adaptStatusText = Label(adaptPanel, "AdaptStatus", "", 15, TextAnchor.UpperCenter,
+                new Vector2(10, -36), new Vector2(440, 24), new Color(0.85f, 0.88f, 0.95f));
 
             // Bottom-right: style + keybinds.
-            RectTransform keysPanel = Panel(root, "KeysPanel", new Vector2(1, 0), new Vector2(-20, 20), new Vector2(660, 230));
-            _styleText = Label(keysPanel, "Style", "RED STYLE: ADAPTIVE (F1-F4)", 16, TextAnchor.UpperRight, new Vector2(16, -10), new Vector2(628, 24), Color.white);
+            RectTransform keysPanel = Panel(root, "KeysPanel", new Vector2(1, 0), new Vector2(-20, 20), new Vector2(640, 230));
+            _styleText = Label(keysPanel, "Style", "RED STYLE: ADAPTIVE (F1-F4)", 16, TextAnchor.UpperRight, new Vector2(16, -10), new Vector2(608, 24), Color.white);
             Label(keysPanel, "Cheat",
                 "W/S in-out  A/D circle  Shift+S dash  Q/E pivot\n" +
                 "LMB jab  RMB cross  1 hookL  2 hookR  3 uppercut  4 body\n" +
                 "Space high guard  Ctrl low guard  Z/X slip  C duck  F feint\n" +
-                "F1-F4 red style   R restart",
-                14, TextAnchor.UpperRight, new Vector2(16, -40), new Vector2(628, 150),
+                "F1-F4 red style   F9 adapt AI   R restart",
+                14, TextAnchor.UpperRight, new Vector2(16, -40), new Vector2(608, 150),
                 new Color(0.85f, 0.88f, 0.95f));
 
             // Winner overlay (hidden until the bout ends).
@@ -243,6 +251,17 @@ namespace Nemesis.Boxing
             bool over = _match.IsMatchOver;
             if (_winnerText.gameObject.activeSelf != over) _winnerText.gameObject.SetActive(over);
             if (over) _winnerText.text = _match.WinnerText + "\n(press R to restart)";
+
+            // Phase 5: adaptation trigger + live status.
+            var adaptStatus = _match.AdaptStatus;
+            if (string.IsNullOrEmpty(adaptStatus))
+            {
+                adaptStatus = _match.AdaptRunning ? "Adapting..." : "ready";
+            }
+            if (_adaptStatusText != null) _adaptStatusText.text = adaptStatus;
+            _adaptText.color = adaptStatus.StartsWith("Adapt failed")
+                ? new Color(1f, 0.45f, 0.4f)
+                : (adaptStatus.StartsWith("Adapted") ? new Color(0.45f, 0.95f, 0.7f) : new Color(1f, 0.85f, 0.45f));
         }
     }
 }
