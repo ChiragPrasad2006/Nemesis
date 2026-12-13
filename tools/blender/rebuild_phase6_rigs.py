@@ -87,10 +87,10 @@ RED_JOINTS = {
     "UpperArm.L": ((0.29, -0.08, 1.43), (0.37, -0.17, 1.17)),
     "Forearm.L":  ((0.37, -0.17, 1.17), (0.27, -0.32, 1.35)),
     "Hand.L":     ((0.27, -0.32, 1.35), (0.22, -0.44, 1.43)),
-    "Clavicle.R": ((-0.06, 0.03, 1.42), (-0.30, 0.08, 1.42)),
-    "UpperArm.R": ((-0.30, 0.08, 1.42), (-0.37, 0.18, 1.17)),
-    "Forearm.R":  ((-0.37, 0.18, 1.17), (-0.27, 0.10, 1.36)),
-    "Hand.R":     ((-0.27, 0.10, 1.36), (-0.23,-0.06, 1.43)),
+    "Clavicle.R": ((-0.06, 0.03, 1.42), (-0.29, 0.25, 1.42)),
+    "UpperArm.R": ((-0.29, 0.25, 1.42), (-0.37, 0.18, 1.17)),
+    "Forearm.R":  ((-0.37, 0.18, 1.17), (-0.32, 0.00, 1.38)),
+    "Hand.R":     ((-0.32, 0.00, 1.38), (-0.32,-0.14, 1.41)),
     "Thigh.L":    ((0.14,  0.04, 0.91), (0.19, -0.11, 0.52)),
     "Calf.L":     ((0.19, -0.11, 0.52), (0.23, -0.21, 0.12)),
     "Foot.L":     ((0.23, -0.21, 0.12), (0.23, -0.36, 0.04)),
@@ -166,6 +166,50 @@ def point_seg_dist(pts, a, b):
     return np.linalg.norm(pts - (a + t[:, None] * ab), axis=1)
 
 
+def bind_metal_panels(mesh, co, dists, idx):
+    # The OBJ splits faces at UV/normal seams. Join their indices for weighting
+    # only, keeping the actual normals and UVs intact.
+    parent = list(range(len(co)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    seams = {}
+    for i, point in enumerate(np.round(co, 5)):
+        parent[i] = root(seams.setdefault(tuple(point), i))
+    for edge in mesh.edges:
+        a, b = edge.vertices
+        parent[root(a)] = root(b)
+    parts = {}
+    for i in range(len(co)):
+        parts.setdefault(root(i), []).append(i)
+
+    weights = np.zeros_like(dists)
+    for ids in parts.values():
+        x, y, z = co[ids].mean(axis=0)
+        side = ".L" if x > 0 else ".R"
+        # Keep the breastplate, face and gauntlets together across joint lines.
+        if z > 1.55 and abs(x) < .155:
+            bone = idx["Head"]
+        elif z > 1.25 and ((x > .08 and y < -.32) or (x < -.18 and y < -.055)):
+            bone = idx["Hand" + side]
+        elif abs(x) > .21 and z > 1.05:
+            # The rear elbow folds toward the chest. Its front and back
+            # plates overlap in Z, but lie on opposite sides of the hinge.
+            front = y < (-.155 if x > 0 else .205)
+            bone = idx[("Forearm" if front and z > 1.145 else "UpperArm") + side]
+        elif 1.10 < z < 1.53 and abs(x) < .21:
+            bone = idx["Spine2"]
+        else:
+            bone = int(np.argmin(dists[ids].mean(axis=0)))
+        weights[ids, bone] = 1
+    print("Rigid metal panels:", len(parts))
+    return weights
+
+
 def bind_clean_weights(ob, arm, is_blue):
     mesh = ob.data
     n = len(mesh.vertices)
@@ -179,6 +223,15 @@ def bind_clean_weights(ob, arm, is_blue):
         dists[:, i] = point_seg_dist(
             co, np.array(b.head_local, dtype=np.float32), np.array(b.tail_local, dtype=np.float32)
         )
+
+    if not is_blue:
+        rigid = bind_metal_panels(mesh, co, dists, {name: i for i, name in enumerate(bone_names)})
+        for i, name in enumerate(bone_names):
+            indices = np.flatnonzero(rigid[:, i]).tolist()
+            if indices:
+                ob.vertex_groups.new(name=name).add(indices, 1.0, "REPLACE")
+        attach_armature(ob, arm)
+        return
 
     # Gate anatomical regions so arms never deform ribs and torso never pulls forearms.
     x = co[:, 0]
@@ -200,19 +253,6 @@ def bind_clean_weights(ob, arm, is_blue):
         is_leg_l = (x >= 0.0) & (z < 0.92) & (~is_arm_l)
         is_leg_r = (x < 0.0) & (z < 0.92) & (~is_arm_r)
         is_head = (z > 1.49) & (np.abs(x) < 0.18)
-    else:
-        is_arm_l = (
-            ((x > 0.275) & (z > 1.05) & (y < 0.14))
-            | ((x > 0.105) & (y < -0.175) & (z > 1.24))
-        )
-        is_arm_r = (
-            ((x < -0.275) & (z > 1.05) & (y > -0.25))
-            | ((x < -0.155) & (y < 0.02) & (z > 1.32))
-        )
-        is_leg_l = (x >= 0.0) & (z < 0.92)
-        is_leg_r = (x < 0.0) & (z < 0.92)
-        is_head = (z > 1.50) & (np.abs(x) < 0.18)
-
     arm_l_bones = {"Clavicle.L", "UpperArm.L", "Forearm.L", "Hand.L"}
     arm_r_bones = {"Clavicle.R", "UpperArm.R", "Forearm.R", "Hand.R"}
     leg_l_bones = {"Thigh.L", "Calf.L", "Foot.L", "Toe.L"}
@@ -253,7 +293,7 @@ def bind_clean_weights(ob, arm, is_blue):
         dists[is_fore_l, idx["Hand.L"]] += 0.45
         dists[is_fore_r, idx["Hand.R"]] += 0.45
 
-    sigma = 0.095 if is_blue else 0.135
+    sigma = 0.095
     with np.errstate(divide="ignore"):
         w = np.exp(-((dists / sigma) ** 2)) / (np.maximum(dists, 1e-4) ** 2)
     zero_rows = w.sum(axis=1) < 1e-8
@@ -268,6 +308,7 @@ def bind_clean_weights(ob, arm, is_blue):
         w[gl_l, idx["Hand.L"]] = 1.0
         w[gl_r, :] = 0.0
         w[gl_r, idx["Hand.R"]] = 1.0
+
     order = np.argsort(-w, axis=1)
     keep = order[:, :4]
     masked = np.zeros_like(w)
@@ -284,6 +325,10 @@ def bind_clean_weights(ob, arm, is_blue):
         for vid in np.nonzero(col > 0.001)[0]:
             vg.add([int(vid)], float(col[vid]), "REPLACE")
 
+    attach_armature(ob, arm)
+
+
+def attach_armature(ob, arm):
     bpy.ops.object.select_all(action="DESELECT")
     ob.select_set(True)
     arm.select_set(True)
@@ -349,6 +394,12 @@ def apply_world_euler_pose(arm, world_eulers_deg, root_offset=(0.0, 0.0, 0.0)):
         # World rotation of this bone = delta * inherited_rot_from_parent
         inherited_world_rot = parent_rot @ parent_rest.inverted() @ rest_world_rot
         bone_world_rot = local_world_delta @ inherited_world_rot
+        # Direction keys describe a limb in ring space. Correct the inherited
+        # rotation by the shortest swing, retaining the natural forearm twist.
+        target = world_eulers_deg.get("aim", {}).get(name)
+        if target is not None:
+            swing = bone_world_rot.col[1].rotation_difference(Vector(target).normalized())
+            bone_world_rot = swing.to_matrix() @ bone_world_rot
         desired_world_rot[name] = bone_world_rot
 
         # Convert back to pose bone local rotation_quaternion
@@ -411,13 +462,6 @@ def merge_pose(base, overrides):
 def blue_moves():
     g0 = blue_guard(0)
     return {
-        "Idle": (True, [
-            (0.00, g0, (0, 0, -0.02)),
-            (0.30, blue_guard(5), (0, -0.01, -0.045)),
-            (0.60, g0, (0, 0, -0.02)),
-            (0.90, blue_guard(-4), (0, 0.01, -0.04)),
-            (1.20, g0, (0, 0, -0.02)),
-        ]),
         "StepIn": (False, [
             (0.00, g0, (0, 0, -0.02)),
             (0.18, merge_pose(g0, {"Thigh.L": (-14, 0, 0), "Calf.L": (10, 0, 0), "Spine2": (-4, 0, 0)}), (0, -0.08, -0.03)),
@@ -458,92 +502,6 @@ def blue_moves():
             (0.16, merge_pose(g0, {"Pelvis": (0, 0, 18), "Spine2": (-6, 0, 12), "Thigh.L": (-14, 0, 0)}), (0.05, -0.09, -0.05)),
             (0.40, g0, (0, 0, -0.02)),
         ]),
-        # Realistic Jab: left shoulder snaps forward, elbow extends straight, right glove glued to jaw.
-        "Jab": (False, [
-            (0.00, g0, (0, 0, -0.02)),
-            (0.11, merge_pose(g0, {
-                "Pelvis": (0, 0, -10), "Spine2": (-4, 0, -16),
-                "Clavicle.L": (0, 0, -14), "UpperArm.L": (-46, -12, 16), "Forearm.L": (84, -8, -10),
-                "Hand.L": (0, 24, 0),
-            }), (0, -0.07, -0.03)),
-            (0.36, g0, (0, 0, -0.02)),
-        ]),
-        # Explosive Cross: rear hip pivots through, right arm drives straight down the pipe!
-        "Cross": (False, [
-            (0.00, g0, (0, 0, -0.02)),
-            (0.09, merge_pose(g0, {"Pelvis": (0, 0, -10), "Spine2": (2, 0, -12)}), (0, 0.02, -0.04)),
-            (0.20, merge_pose(g0, {
-                "Pelvis": (0, 0, 26), "Spine": (-4, 0, 14), "Spine2": (-6, 0, 22),
-                "Clavicle.R": (0, 0, 16), "UpperArm.R": (-54, 14, -18), "Forearm.R": (96, 10, 12),
-                "Hand.R": (0, -24, 0),
-                "UpperArm.L": (8, 6, 0), "Forearm.L": (-16, 0, 0),
-            }), (0, -0.10, -0.05)),
-            (0.46, g0, (0, 0, -0.02)),
-        ]),
-        # HookL: tight horizontal 90-degree arc with hip rotation.
-        "HookL": (False, [
-            (0.00, g0, (0, 0, -0.02)),
-            (0.10, merge_pose(g0, {"Pelvis": (0, 0, 10), "Spine2": (0, 0, 14), "UpperArm.L": (-10, -18, 22)}), (0, -0.02, -0.04)),
-            (0.22, merge_pose(g0, {
-                "Pelvis": (0, 0, -24), "Spine2": (-4, 0, -26),
-                "UpperArm.L": (-36, -42, 46), "Forearm.L": (12, 22, -74),
-            }), (0, -0.06, -0.04)),
-            (0.46, g0, (0, 0, -0.02)),
-        ]),
-        # HookR: rear hook with sharp waist rotation.
-        "HookR": (False, [
-            (0.00, g0, (0, 0, -0.02)),
-            (0.10, merge_pose(g0, {"Pelvis": (0, 0, -10), "Spine2": (0, 0, -14), "UpperArm.R": (-10, 18, -22)}), (0, -0.02, -0.04)),
-            (0.22, merge_pose(g0, {
-                "Pelvis": (0, 0, 26), "Spine2": (-4, 0, 28),
-                "UpperArm.R": (-36, 42, -46), "Forearm.R": (12, -22, 74),
-            }), (0, -0.06, -0.04)),
-            (0.46, g0, (0, 0, -0.02)),
-        ]),
-        # Uppercut: dip legs then drive upward through the chin.
-        "Uppercut": (False, [
-            (0.00, g0, (0, 0, -0.02)),
-            (0.13, merge_pose(g0, {
-                "Spine2": (8, 0, -14), "Thigh.L": (-14, 0, 0), "Calf.L": (18, 0, 0),
-                "UpperArm.R": (26, 8, -10), "Forearm.R": (10, 0, 0),
-            }), (0, -0.02, -0.13)),
-            (0.26, merge_pose(g0, {
-                "Pelvis": (0, 0, 18), "Spine2": (-12, 0, 16),
-                "UpperArm.R": (-62, 16, 0), "Forearm.R": (-10, 0, 0),
-            }), (0, -0.08, 0.02)),
-            (0.50, g0, (0, 0, -0.02)),
-        ]),
-        # BodyShot: crouch level-change + digging hook to ribs.
-        "BodyShot": (False, [
-            (0.00, g0, (0, 0, -0.02)),
-            (0.13, merge_pose(g0, {"Spine": (-12, 0, 12), "Spine2": (-10, 0, 12)}), (0, -0.04, -0.14)),
-            (0.25, merge_pose(g0, {
-                "Pelvis": (0, 0, -18), "Spine": (-12, 0, -14), "Spine2": (-10, 0, -18),
-                "UpperArm.L": (-18, -28, 30), "Forearm.L": (24, 18, -46),
-            }), (0, -0.08, -0.14)),
-            (0.46, g0, (0, 0, -0.02)),
-        ]),
-        # GuardHi: tight peek-a-boo shell in front of brow/temples.
-        "GuardHi": (False, [
-            (0.00, g0, (0, 0, -0.02)),
-            (0.12, merge_pose(g0, {
-                "Spine2": (-6, 0, 0), "Head": (12, 0, 0),
-                "UpperArm.L": (-26, 12, -16), "Forearm.L": (-16, 0, -16),
-                "UpperArm.R": (-26, -12, 16), "Forearm.R": (-16, 0, 16),
-            }), (0, 0, -0.04)),
-            (0.32, g0, (0, 0, -0.02)),
-        ]),
-        # GuardLo: elbows clamped down over ribs/solar plexus.
-        "GuardLo": (False, [
-            (0.00, g0, (0, 0, -0.02)),
-            (0.12, merge_pose(g0, {
-                "Spine": (-12, 0, 0), "Spine2": (-10, 0, 0),
-                "UpperArm.L": (18, 12, -8), "Forearm.L": (12, 0, 0),
-                "UpperArm.R": (18, -12, 8), "Forearm.R": (12, 0, 0),
-            }), (0, -0.02, -0.08)),
-            (0.32, g0, (0, 0, -0.02)),
-        ]),
-        # Slips: crisp head/torso slip off centerline, hands glued high.
         "SlipL": (False, [
             (0.00, g0, (0, 0, -0.02)),
             (0.14, merge_pose(g0, {"Spine": (0, 14, 10), "Spine2": (-4, 16, 12), "Head": (0, 8, 0)}), (0.14, -0.02, -0.07)),
@@ -593,13 +551,6 @@ def red_moves():
     # So rest pose (all zeros) IS his natural guard stance.
     g0 = {}
     return {
-        "Idle": (True, [
-            (0.00, g0, (0, 0, 0)),
-            (0.30, {"Spine2": (-4, 0, 4), "Thigh.L": (-6, 0, 0), "Calf.L": (8, 0, 0)}, (0, -0.01, -0.025)),
-            (0.60, g0, (0, 0, 0)),
-            (0.90, {"Spine2": (3, 0, -4), "Thigh.R": (-6, 0, 0), "Calf.R": (8, 0, 0)}, (0, 0.01, -0.02)),
-            (1.20, g0, (0, 0, 0)),
-        ]),
         "StepIn": (False, [(0.00, g0, (0,0,0)), (0.18, {"Spine2": (-8,0,0), "Thigh.L": (-14,0,0), "Calf.L": (12,0,0)}, (0,-0.08,-0.02)), (0.42, g0, (0,0,0))]),
         "StepOut": (False, [(0.00, g0, (0,0,0)), (0.18, {"Spine2": (8,0,0), "Thigh.R": (12,0,0)}, (0,0.08,-0.02)), (0.42, g0, (0,0,0))]),
         "CircleL": (False, [(0.00, g0, (0,0,0)), (0.20, {"Pelvis": (0,-6,10)}, (0.06,0,-0.02)), (0.46, g0, (0,0,0))]),
@@ -609,51 +560,6 @@ def red_moves():
         "PivotR": (False, [(0.00, g0, (0,0,0)), (0.18, {"Pelvis": (0,0,-26), "Spine2": (0,0,-14)}, (-0.04,-0.02,-0.02)), (0.44, g0, (0,0,0))]),
         "CutIn": (False, [(0.00, g0, (0,0,0)), (0.16, {"Pelvis": (0,0,18), "Spine2": (-8,0,12)}, (0.04,-0.08,-0.03)), (0.40, g0, (0,0,0))]),
         # Atom's forearms point UP (+Z), so POSITIVE +X bends them forward (-Y)!
-        "Jab": (False, [
-            (0.00, g0, (0,0,0)),
-            (0.11, {"Spine2": (-6,0,-14), "UpperArm.L": (-42,0,10), "Forearm.L": (86,0,6)}, (0,-0.07,-0.01)),
-            (0.36, g0, (0,0,0)),
-        ]),
-        "Cross": (False, [
-            (0.00, g0, (0,0,0)),
-            (0.09, {"Pelvis": (0,0,-6), "Spine2": (2,0,-8)}, (0,0.02,-0.02)),
-            (0.20, {"Pelvis": (0,0,14), "Spine2": (-6,0,14), "UpperArm.R": (-48,0,16), "Forearm.R": (72,0,8)}, (0,-0.09,-0.03)),
-            (0.46, g0, (0,0,0)),
-        ]),
-        "HookL": (False, [
-            (0.00, g0, (0,0,0)),
-            (0.10, {"Spine2": (0,0,10), "UpperArm.L": (-14,-10,16)}, (0,-0.02,-0.02)),
-            (0.22, {"Pelvis": (0,0,-14), "Spine2": (-6,0,-16), "UpperArm.L": (-48,-16,32), "Forearm.L": (42,10,-28)}, (0,-0.06,-0.02)),
-            (0.46, g0, (0,0,0)),
-        ]),
-        "HookR": (False, [
-            (0.00, g0, (0,0,0)),
-            (0.10, {"Spine2": (0,0,-10), "UpperArm.R": (-14,10,-16)}, (0,-0.02,-0.02)),
-            (0.22, {"Pelvis": (0,0,16), "Spine2": (-6,0,18), "UpperArm.R": (-54,14,-18), "Forearm.R": (72,-10,36)}, (0,-0.06,-0.02)),
-            (0.46, g0, (0,0,0)),
-        ]),
-        "Uppercut": (False, [
-            (0.00, g0, (0,0,0)),
-            (0.13, {"Spine2": (8,0,-10), "UpperArm.R": (16,0,0)}, (0,-0.02,-0.10)),
-            (0.26, {"Pelvis": (0,0,12), "Spine2": (-12,0,12), "UpperArm.R": (-42,8,10), "Forearm.R": (58,0,0)}, (0,-0.07,0.02)),
-            (0.50, g0, (0,0,0)),
-        ]),
-        "BodyShot": (False, [
-            (0.00, g0, (0,0,0)),
-            (0.13, {"Spine": (-12,0,10), "Spine2": (-10,0,10)}, (0,-0.04,-0.12)),
-            (0.25, {"Pelvis": (0,0,-16), "Spine": (-12,0,-14), "UpperArm.L": (-24,-20,24), "Forearm.L": (22,10,-32)}, (0,-0.07,-0.12)),
-            (0.46, g0, (0,0,0)),
-        ]),
-        "GuardHi": (False, [
-            (0.00, g0, (0,0,0)),
-            (0.12, {"Head": (12,0,0), "UpperArm.L": (-22,12,-14), "Forearm.L": (-18,0,0), "UpperArm.R": (-22,-12,14), "Forearm.R": (-18,0,0)}, (0,0,-0.03)),
-            (0.32, g0, (0,0,0)),
-        ]),
-        "GuardLo": (False, [
-            (0.00, g0, (0,0,0)),
-            (0.12, {"Spine": (-12,0,0), "Spine2": (-10,0,0), "UpperArm.L": (20,10,0), "UpperArm.R": (20,-10,0)}, (0,-0.02,-0.07)),
-            (0.32, g0, (0,0,0)),
-        ]),
         "SlipL": (False, [(0.00, g0, (0,0,0)), (0.14, {"Spine": (0,14,10), "Spine2": (-4,16,12)}, (0.13,-0.02,-0.06)), (0.35, g0, (0,0,0))]),
         "SlipR": (False, [(0.00, g0, (0,0,0)), (0.14, {"Spine": (0,-14,-10), "Spine2": (-4,-16,-12)}, (-0.13,-0.02,-0.06)), (0.35, g0, (0,0,0))]),
         "Duck": (False, [(0.00, g0, (0,0,0)), (0.14, {"Spine": (-18,0,0), "Spine2": (-16,0,0), "Thigh.L": (-42,0,0), "Calf.L": (58,0,0), "Thigh.R": (-42,0,0), "Calf.R": (58,0,0)}, (0,-0.02,-0.30)), (0.36, g0, (0,0,0))]),
@@ -669,6 +575,60 @@ def red_moves():
     }
 
 
+def refine_boxing(moves, blue):
+    base = blue_guard() if blue else {}
+    rest = (0, 0, -.02 if blue else 0)
+    neutral = (0, base, rest)
+    # Short, quiet breathing cycle. Guard is a sustained pose, never a pump.
+    moves["Idle"] = (True, [neutral, (1.1, merge_pose(base, {"Spine2": (1, 0, 0)}),
+                                     (0, 0, rest[2] - .008)), (2.2, base, rest)])
+    for name, low in (("GuardHi", False), ("GuardLo", True)):
+        amount = 1 if blue else (.6 if low else 1.55)
+        shell = merge_pose(base, {
+            "Spine2": (-5 if low else -2, 0, 0), "Head": (4, 0, 0),
+            "UpperArm.L": ((14 if low else -9)*amount, 5, -4),
+            "UpperArm.R": ((14 if low else -9)*amount, -5, 4),
+            "Forearm.L": ((6 if low else -8)*amount, 0, -3),
+            "Forearm.R": ((6 if low else -8)*amount, 0, 3),
+        })
+        moves[name] = (False, [(0, shell, rest), (1, shell, rest)])
+
+    def pose(t, side, turn, upper, fore, hand, drop=0, drive=.05):
+        # Positive X is the lead side, negative Y is forward.
+        suffix = ".L" if side == 1 else ".R"
+        angles = merge_pose(base, {
+            "Pelvis": (0, 0, turn*.40), "Spine2": (-drop*65, 0, turn*.60),
+            "Thigh.L": (-drop*155, 0, 0), "Calf.L": (drop*235, 0, 0),
+            "Thigh.R": (-drop*155, 0, 0), "Calf.R": (drop*235, 0, 0),
+            "Head": (drop*40, 0, -turn*.55),
+        })
+        angles["aim"] = {bone + suffix: (side*x, y, z)
+                         for bone, (x, y, z) in zip(("UpperArm", "Forearm", "Hand"), (upper, fore, hand))}
+        return (t, angles, (0, -drive, rest[2] - drop))
+
+    def punch(name, keys, recovery=.45):
+        moves[name] = (False, [neutral, *keys, (recovery, base, rest)])
+
+    straight = (-.13, -1, .12)
+    punch("Jab", [pose(.13, 1, -16, (.06,-1,.05), straight, straight),
+                  pose(.20, 1, -13, (.12,-1,-.16), (-.18,-1,.30), straight)], .38)
+    punch("Cross", [(.075, merge_pose(base, {"Spine2": (0,0,-7)}), rest),
+                    pose(.205, -1, 38, (.02,-1,.04), (-.22,-1,.09), straight, .015, .105)])
+    for side, name in ((1, "HookL"), (-1, "HookR")):
+        punch(name, [
+            pose(.10, side, side*9, (.86,-.42,-.42), (-.25,-.78,.55), (-.3,-1,.3)),
+            pose(.19, side, -side*20, (.67,-.75,.04), (-.72,-.68,.12), (-.8,-.6,.08)),
+            pose(.265, side, -side*39, (.20,-1,.06), (-.96,-.35,.06), (-1,-.3,.04), .02, .075)])
+    punch("BodyShot", [
+        pose(.12, 1, 12, (.58,-.4,-.83), (-.2,-1,.04), (0,-1,0), .11),
+        pose(.235, 1, -29, (.33,-.80,-.54), (-.5,-.86,-.14), (-.52,-.85,0), .14, .11)])
+    punch("Uppercut", [
+        pose(.115, -1, -12, (.2,-.36,-.94), (-.27,-.95,.12), (0,-.85,.46), .105),
+        pose(.185, -1, 9, (.05,-.87,-.52), (-.19,-.66,.74), (-.18,-.5,.85), .06, .09),
+        pose(.26, -1, 30, (0,-1,-.15), (-.18,-.33,.93), (-.15,-.18,.98), 0, .11)])
+    return moves
+
+
 def make_action(name):
     action = bpy.data.actions.new(name)
     if hasattr(action, "slots"):
@@ -680,6 +640,7 @@ def make_action(name):
 
 
 def author_actions(arm, moves):
+    bpy.context.scene.render.fps = FPS
     bpy.ops.object.select_all(action="DESELECT")
     arm.select_set(True)
     bpy.context.view_layer.objects.active = arm
@@ -692,10 +653,14 @@ def author_actions(arm, moves):
         if slot is not None:
             arm.animation_data.action_slot = slot
 
+        previous = {}
         for t_sec, rot_map, root_off in keys:
             frame = int(round(t_sec * FPS))
             apply_world_euler_pose(arm, rot_map, root_off)
             for pb in arm.pose.bones:
+                if pb.name in previous and pb.rotation_quaternion.dot(previous[pb.name]) < 0:
+                    pb.rotation_quaternion.negate()
+                previous[pb.name] = pb.rotation_quaternion.copy()
                 pb.keyframe_insert("rotation_quaternion", frame=frame, group=pb.name)
                 if pb.parent is None:
                     pb.keyframe_insert("location", frame=frame, group=pb.name)
@@ -764,7 +729,7 @@ def render_previews(arm, outdir, tag):
     scn.display.shading.light = "STUDIO"
     scn.display.shading.color_type = "TEXTURE"
 
-    for act_name in ["Idle", "Jab", "Cross", "HookL", "GuardHi", "Duck", "Knockdown"]:
+    for act_name in ["Idle", "Jab", "Cross", "HookL", "HookR", "BodyShot", "Uppercut", "GuardHi", "GuardLo", "Duck", "Knockdown"]:
         action = bpy.data.actions.get(act_name)
         if action is None:
             continue
@@ -772,7 +737,7 @@ def render_previews(arm, outdir, tag):
         if hasattr(arm.animation_data, "action_slot") and len(action.slots):
             arm.animation_data.action_slot = action.slots[0]
         # Sample peak mid-frame
-        scn.frame_set(6 if act_name not in ("Idle", "Knockdown") else (0 if act_name == "Idle" else 28))
+        scn.frame_set({"Idle": 0, "Jab": 4, "Uppercut": 8, "BodyShot": 7, "Knockdown": 28}.get(act_name, 6))
         bpy.context.view_layer.update()
         scn.render.filepath = os.path.join(outdir, f"{tag}_{act_name}.png")
         bpy.ops.render.render(write_still=True)
@@ -809,7 +774,7 @@ def build_blue(obj_path, tex_src, _tex_dst, out_fbx, preview_dir):
     arm = build_armature("Rig", BLUE_JOINTS)
     bind_clean_weights(ob, arm, is_blue=True)
     body_ob, head_ob = split_blue_head(ob, arm)
-    author_actions(arm, blue_moves())
+    author_actions(arm, refine_boxing(blue_moves(), True))
     export_fbx(arm, [body_ob, head_ob], out_fbx)
     render_previews(arm, preview_dir, "blue")
 
@@ -830,7 +795,7 @@ def build_red(obj_path, out_fbx, preview_dir):
 
     arm = build_armature("Rig", RED_JOINTS)
     bind_clean_weights(ob, arm, is_blue=False)
-    author_actions(arm, red_moves())
+    author_actions(arm, refine_boxing(red_moves(), False))
     export_fbx(arm, [ob], out_fbx)
     render_previews(arm, preview_dir, "red")
 

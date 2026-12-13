@@ -205,7 +205,8 @@ public static class Phase6AnimationBuilder
             sm.defaultState = idle;
             foreach (ChildAnimatorState cs in sm.states)
             {
-                if (cs.state == idle || cs.state.name == "Knockdown") continue;
+                if (cs.state == idle || cs.state.name == "Knockdown" ||
+                    cs.state.name == "GuardHi" || cs.state.name == "GuardLo") continue;
                 var back = cs.state.AddTransition(idle);
                 back.hasExitTime = true;
                 back.exitTime = 0.90f;

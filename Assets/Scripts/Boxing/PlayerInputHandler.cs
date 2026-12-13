@@ -111,7 +111,9 @@ namespace Nemesis.Boxing
             if (!inputEnabled || leftArm == null || rightArm == null || Time.timeScale == 0f) return;
             float side = _zone == "LEFT" ? -1f : _zone == "RIGHT" ? 1f : 0f;
             float lift = _zone == "DOWN" ? 6f : _zone == "UP" ? -3f : 0f;
-            aim = Vector3.Lerp(aim, new Vector3(lift, side * 6f, Charge01 * 12f), 1f - Mathf.Exp(-16f * Time.deltaTime));
+            bool guarding = DefenseAction != null;
+            Vector3 offset = guarding ? Vector3.zero : new Vector3(lift, side * 5f, Charge01 * 12f);
+            aim = Vector3.Lerp(aim, offset, 1f - Mathf.Exp(-9f * Time.deltaTime));
             // Apply the small guard offset on top of this frame's sampled skeletal pose.
             leftArm.rotation = Quaternion.AngleAxis(aim.y - aim.z, transform.up)
                 * Quaternion.AngleAxis(aim.x, transform.right) * leftArm.rotation;

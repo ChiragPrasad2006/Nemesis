@@ -97,6 +97,8 @@ namespace Nemesis.Boxing
             _round = 1;
             Cursor.visible = false;
             Cursor.lockState = CursorLockMode.Locked;
+            StopAllCoroutines();
+            Time.timeScale = 1f;
             _turnCounter = 0;
             Phase7Score.Reset();
             blue.State.FullReset();
@@ -129,6 +131,8 @@ namespace Nemesis.Boxing
 
         private void ResetRound()
         {
+            fromBlue = fromRed = default;
+            blueRecoverAt = redRecoverAt = 0f;
             _ticksLeft = RingStateSerializer.TicksPerRound;
             movement.Consume("N_IDL");
             if (blueInput != null) blueInput.Clear();
@@ -153,13 +157,13 @@ namespace Nemesis.Boxing
             Vector2 axis = (red.State.pos - start).normalized;
             if (axis == Vector2.zero) axis = Vector2.right;
             Vector2 input = Vector2.zero;
-            if (blueInput != null && blueInput.inputEnabled && blue.State.stagger == 0 && blue.State.hitstun == 0)
+            if (blueInput != null && blueInput.inputEnabled && Time.time >= blueRecoverAt)
                 input = Vector2.ClampMagnitude(new Vector2(
                     (Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0),
                     (Input.GetKey(KeyCode.W) ? 1 : 0) - (Input.GetKey(KeyCode.S) ? 1 : 0)), 1f);
             if (PlayerSmoke.Orbit) input = Vector2.left;
             blue.Advance(input, axis, Time.deltaTime);
-            red.Advance(Vector2.zero, -axis, Time.deltaTime);
+            red.Advance(Vector2.zero, -axis, Time.time < redRecoverAt ? 0f : Time.deltaTime);
             Vector2 gap = red.State.pos - blue.State.pos;
             if (gap.sqrMagnitude < 0.65f * 0.65f)
             {
@@ -178,6 +182,8 @@ namespace Nemesis.Boxing
         private void Update()
         {
             if (Time.timeScale == 0f) return;
+            DispatchContact(ref fromBlue, red, true);
+            DispatchContact(ref fromRed, blue, false);
             if (_phase == Phase.Idle || _phase == Phase.AwaitingRed || _phase == Phase.Response)
                 AdvanceFootwork();
             if (aiClient != null)
@@ -406,6 +412,7 @@ namespace Nemesis.Boxing
             float blueHpBefore = blue.State.hp;
             float redHpBefore = red.State.hp;
 
+            fromBlue = fromRed = default;
             _blueAction = movement.Consume(PlayerSmoke.Hook ? "A_HKL" : blueInput != null ? blueInput.Consume() : "N_IDL");
             Vector2 bStart = blue.State.pos, rStart = red.State.pos;
             TurnEvents events = CombatResolver.Resolve(
@@ -416,6 +423,8 @@ namespace Nemesis.Boxing
 
             _lastBlue = events.resolvedBlue;
             _lastRed = events.resolvedRed;
+            LimitStagger(blue.State);
+            LimitStagger(red.State);
             _redTelegraph = !string.IsNullOrEmpty(red.State.windup);
 
             Animate(blue, events.resolvedBlue, events.blueStaggered, events.redStaggered);
@@ -426,13 +435,13 @@ namespace Nemesis.Boxing
             {
                 vfx.ShowTelegraph(red.transform.position + Vector3.up * 1.45f, 0.42f);
             }
-            if (audioController != null && (IsStrike(events.resolvedBlue) || IsStrike(events.resolvedRed)))
+            if (audioController != null && ((IsStrike(events.resolvedBlue) && blue.State.windup == null)
+                || (IsStrike(events.resolvedRed) && red.State.windup == null)))
             {
                 audioController.PlayWhoosh();
             }
 
             ApplyHitFeedback(events);
-            if (events.masterCounter) StartCoroutine(HitStop());
 
             RecordTurn(events, blueHpBefore, redHpBefore);
 
@@ -501,6 +510,25 @@ namespace Nemesis.Boxing
                 || action == "A_HKR" || action == "A_UPP" || action == "A_BDY";
         }
 
+        // One contact per attacker per turn. Never replay an old hit after a
+        // hitch, a reset, or the start of a different punch.
+        private struct Contact
+        {
+            public string action, outcome;
+            public float due, expires;
+            public bool master;
+        }
+
+        private Contact fromBlue, fromRed;
+        private float blueRecoverAt, redRecoverAt;
+
+        private static void LimitStagger(BoxerState fighter)
+        {
+            if (fighter.stagger <= 0) return;
+            fighter.stagger = 1;
+            fighter.windup = null;
+        }
+
         private void ApplyHitFeedback(TurnEvents events)
         {
             for (int i = 0; i < events.events.Count; i++)
@@ -509,40 +537,62 @@ namespace Nemesis.Boxing
                 if (parts.Length < 3) continue;
                 string tag = parts[0];
                 string outcome = parts[1];
-                BoxerController target = tag == "blue" ? red : blue;
+
                 bool targetIsRed = tag == "blue";
-                Vector3 hitPos = target != null
-                    ? target.transform.position + Vector3.up * 1.32f
-                    : Vector3.up * 1.3f;
-
-                if (outcome == "block")
+                if (outcome != "block" && outcome != "hit" && outcome != "partial") continue;
+                string action = targetIsRed ? events.resolvedBlue : events.resolvedRed;
+                // Lead peak extension slightly so contact reads during the punch
+                // even on a slower frame. Resolve each contact only once.
+                float lead = action switch
                 {
-                    if (vfx != null) vfx.SpawnGuardFlash(hitPos);
-                    if (audioController != null) audioController.PlayBlock();
-                    continue;
-                }
-                if (outcome != "hit" && outcome != "partial") continue;
-
-                string attackerAct = targetIsRed ? events.resolvedBlue : events.resolvedRed;
-                bool heavy = attackerAct == "A_HKR" || attackerAct == "A_UPP";
-                if (target != null) target.RegisterHit(0f, outcome);
-                if (vfx != null) vfx.SpawnHitSparks(hitPos, targetIsRed, heavy);
-                if (audioController != null) audioController.PlayHit(heavy);
-                if (cameraController != null)
+                    "A_JAB" => .085f, "A_UPP" => .19f, "A_BDY" => .17f,
+                    "A_CRS" => .145f, _ => .15f
+                };
+                var contact = new Contact
                 {
-                    if (!targetIsRed)
-                    {
-                        cameraController.AddRecoil(heavy ? 6.5f : 3.2f);
-                        if (vfx != null) vfx.TriggerDamageFlash(heavy ? 0.65f : 0.35f);
-                    }
-                    else if (heavy)
-                    {
-                        cameraController.AddShake(0.045f);
-                    }
-                }
+                    action = action, outcome = outcome, master = targetIsRed && events.masterCounter,
+                    due = Time.time + lead, expires = Time.time + lead + .10f
+                };
+                if (targetIsRed) fromBlue = contact;
+                else fromRed = contact;
             }
         }
 
+        private void DispatchContact(ref Contact pending, BoxerController target, bool targetIsRed)
+        {
+            if (pending.action == null || Time.time < pending.due) return;
+            Contact hit = pending;
+            pending = default;
+            if (target == null || Time.time > hit.expires) return;
+            string action = hit.action, outcome = hit.outcome;
+            float height = action == "A_BDY" ? 1.04f : 1.48f;
+            Vector3 hitPos = target.transform.position + Vector3.up * height + target.transform.forward * .16f;
+            if (outcome == "block")
+            {
+                if (vfx != null) vfx.SpawnGuardFlash(hitPos);
+                if (audioController != null) audioController.PlayBlock();
+                return;
+            }
+            bool heavy = action == "A_HKR" || action == "A_UPP";
+            float force = (heavy ? 1f : action == "A_JAB" ? .48f : .72f) * (outcome == "partial" ? .5f : 1f);
+            float recoverAt = Time.time + .12f * force;
+            if (targetIsRed) redRecoverAt = recoverAt;
+            else blueRecoverAt = recoverAt;
+            if (!target.State.IsDown) target.RegisterHit(force, outcome);
+            if (vfx != null && (targetIsRed || cameraController == null || !cameraController.IsFpp))
+                vfx.SpawnHitSparks(hitPos, targetIsRed, heavy);
+            if (audioController != null) audioController.PlayHit(heavy);
+            if (cameraController != null)
+            {
+                if (targetIsRed) cameraController.AddShake(.038f * force);
+                else
+                {
+                    cameraController.AddRecoil(5f * force);
+                    if (vfx != null) vfx.TriggerDamageFlash(.65f * force);
+                }
+            }
+            if (hit.master) StartCoroutine(HitStop());
+        }
         private System.Collections.IEnumerator HitStop()
         {
             Time.timeScale = 0.08f;

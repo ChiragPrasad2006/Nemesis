@@ -30,11 +30,20 @@ namespace Nemesis.Boxing
         {
             if (_particleMat == null)
             {
-                Shader shader = Shader.Find("Particles/Standard Unlit");
-                if (shader == null) shader = Shader.Find("Sprites/Default");
+                Shader shader = Shader.Find("Sprites/Default");
+                if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
                 if (shader == null) shader = Shader.Find("Legacy Shaders/Particles/Additive");
                 _particleMat = new Material(shader) { name = "Phase6_ParticleMat" };
                 _particleMat.color = Color.white;
+                var glow = new Texture2D(32, 32, TextureFormat.RGBA32, false);
+                for (int y = 0; y < 32; y++)
+                for (int x = 0; x < 32; x++)
+                {
+                    float radius = new Vector2(x - 15.5f, y - 15.5f).magnitude / 15.5f;
+                    glow.SetPixel(x, y, new Color(1, 1, 1, 1 - Mathf.SmoothStep(0, 1, radius)));
+                }
+                glow.Apply(false, true);
+                _particleMat.mainTexture = glow;
             }
 
             if (_hitBurst == null) _hitBurst = CreateBurst("HitSparks", 16, 0.22f, 0.06f, 4.2f);
@@ -85,9 +94,17 @@ namespace Nemesis.Boxing
 
             var renderer = ps.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = _particleMat;
+            renderer.maxParticleSize = .018f;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             return ps;
+        }
+
+        private void OnDestroy()
+        {
+            if (_particleMat == null) return;
+            Destroy(_particleMat.mainTexture);
+            Destroy(_particleMat);
         }
 
         private void Update()

@@ -117,7 +117,7 @@ namespace Nemesis.Boxing
         public void AddRecoil(float pitchDegrees)
         {
             _recoilPitch = Mathf.Clamp(_recoilPitch + pitchDegrees, -12f, 12f);
-            AddShake(0.055f);
+            AddShake(0.011f * Mathf.Abs(pitchDegrees));
         }
 
         private void LateUpdate()
@@ -129,7 +129,7 @@ namespace Nemesis.Boxing
             _slipRoll = Mathf.MoveTowards(_slipRoll, 0f, Time.deltaTime * 32f);
             _duckOffset = Mathf.MoveTowards(_duckOffset, 0f, Time.deltaTime * 1.15f);
             _fovKick = Mathf.MoveTowards(_fovKick, 0f, Time.deltaTime * 14f);
-            _shakeAmp = Mathf.MoveTowards(_shakeAmp, 0f, Time.deltaTime * 0.35f);
+            _shakeAmp *= Mathf.Exp(-17f * Time.deltaTime);
             _recoilPitch = Mathf.MoveTowards(_recoilPitch, 0f, Time.deltaTime * 28f);
 
             ApplyCameraPose(Time.deltaTime);
@@ -181,7 +181,9 @@ namespace Nemesis.Boxing
 
             if (_shakeAmp > 0.0005f)
             {
-                pos += Random.insideUnitSphere * _shakeAmp;
+                float phase = Time.time * 84f;
+                pos += rot * new Vector3(Mathf.Sin(phase), Mathf.Cos(phase * .76f), -.4f) * _shakeAmp;
+                rot *= Quaternion.Euler(0f, 0f, Mathf.Sin(phase * .8f) * _shakeAmp * 23f);
             }
 
             transform.position = pos;

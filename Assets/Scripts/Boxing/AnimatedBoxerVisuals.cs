@@ -18,6 +18,12 @@ namespace Nemesis.Boxing
 
         private Transform leftToe, rightToe;
         private float baseHeight;
+        private BoxerFootwork footwork;
+        private Transform chest, head;
+        private float recoil;
+        private Quaternion chestPose, headPose;
+        private bool recoiling;
+
         private Renderer[] _renderers;
         private MaterialPropertyBlock _block;
         private float _hitFlash;
@@ -51,6 +57,16 @@ namespace Nemesis.Boxing
             { "F_FNT", "Feint" },
         };
 
+        private void Update()
+        {
+            if (Time.deltaTime <= 0f) return;
+            footwork?.Restore();
+            if (!recoiling) return;
+            if (chest != null) chest.localRotation = chestPose;
+            if (head != null) head.localRotation = headPose;
+            recoiling = false;
+        }
+
         private void Awake()
         {
             CacheReferences();
@@ -69,13 +85,17 @@ namespace Nemesis.Boxing
             baseHeight = bodyAnimator.transform.localPosition.y;
             foreach (Transform bone in bodyAnimator.GetComponentsInChildren<Transform>(true))
             {
+                if (bone.name == "Spine2") chest = bone;
+                if (bone.name == "Head") head = bone;
                 if (bone.name == "Toe.L") leftToe = bone;
                 if (bone.name == "Toe.R") rightToe = bone;
             }
+            if (leftToe != null && rightToe != null) footwork = new BoxerFootwork(leftToe, rightToe);
         }
 
         public void ApplyState(BoxerState state, float deltaTime)
         {
+            if (deltaTime <= 0f) return;
             if (_renderers == null || _block == null) CacheReferences();
 
             Vector3 target = new Vector3(state.pos.x, floorY, state.pos.y);
@@ -109,6 +129,22 @@ namespace Nemesis.Boxing
                     1f - Mathf.Exp(-turnSharpness * deltaTime));
             }
 
+            if (!state.IsDown)
+            {
+                footwork?.Sample(state.pos, transform.forward, deltaTime);
+                // Add recoil over the current motion. A simultaneous hit cannot
+                // cancel the other arm mid-punch or enqueue an Animator state.
+                if (recoil > .002f && deltaTime > 0f)
+                {
+                    recoiling = true;
+                    if (chest != null) chestPose = chest.localRotation;
+                    if (head != null) headPose = head.localRotation;
+                    if (chest != null) chest.rotation = Quaternion.AngleAxis(-14f * recoil, transform.right) * chest.rotation;
+                    if (head != null) head.rotation = Quaternion.AngleAxis(-11f * recoil, transform.right) * head.rotation;
+                    recoil *= Mathf.Exp(-17f * deltaTime);
+                    if (recoil <= .002f) recoil = 0f;
+                }
+            }
             SetAnimatorFloat("LocomotionX", _locomotion.x, deltaTime);
             SetAnimatorFloat("LocomotionY", _locomotion.y, deltaTime);
 
@@ -155,8 +191,13 @@ namespace Nemesis.Boxing
                 case "A_BDY": _lungeOffset = 0.10f; break;
             }
 
+            if (stateName == "GuardHi" || stateName == "GuardLo")
+            {
+                if (_lastState != stateName) CrossFadeAll(stateName, 0.22f);
+                return;
+            }
             if (telegraph) _telegraph = 1f;
-            CrossFadeAll(stateName, 0.11f);
+            CrossFadeAll(stateName, action == "A_JAB" ? 0.065f : 0.095f);
         }
 
         private bool TrySetLocomotionAction(string action)
@@ -182,13 +223,15 @@ namespace Nemesis.Boxing
         {
             if (outcome == "hit" || outcome == "partial")
             {
-                _hitFlash = 1f;
-                CrossFadeAll("Hitstun", 0.08f);
+                _hitFlash = Mathf.Clamp(damage, .35f, 1f);
+                recoil = _hitFlash;
             }
         }
 
         public void ResetVisuals()
         {
+            footwork?.Reset();
+            recoil = 0f;
             _hitFlash = 0f;
             _telegraph = 0f;
             _lungeOffset = 0f;
