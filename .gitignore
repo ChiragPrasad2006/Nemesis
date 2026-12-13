@@ -222,3 +222,13 @@ hf_token*
 
 # Local Blender pose renders
 /scratch/phase6_rig_previews/
+
+# Local Blender rig experiments
+/tools/blender/build_fighter_rigs.py
+/tools/blender/list_ops.py
+/tools/blender/measure_mesh.py
+/tools/blender/patch_action_api.py
+/tools/blender/rewrite_kinematics.py
+/tools/blender/rewrite_move_library.py
+/tools/blender/rewrite_pose_section.py
+/tools/blender/verify_rig.py
