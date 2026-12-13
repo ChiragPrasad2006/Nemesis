@@ -201,8 +201,14 @@ def bind_clean_weights(ob, arm, is_blue):
         is_leg_r = (x < 0.0) & (z < 0.92) & (~is_arm_r)
         is_head = (z > 1.49) & (np.abs(x) < 0.18)
     else:
-        is_arm_l = (x > 0.285) & (z > 1.05) & (y < 0.12)
-        is_arm_r = (x < -0.285) & (z > 1.05) & (y > -0.22)
+        is_arm_l = (
+            ((x > 0.275) & (z > 1.05) & (y < 0.14))
+            | ((x > 0.105) & (y < -0.175) & (z > 1.24))
+        )
+        is_arm_r = (
+            ((x < -0.275) & (z > 1.05) & (y > -0.25))
+            | ((x < -0.155) & (y < 0.02) & (z > 1.32))
+        )
         is_leg_l = (x >= 0.0) & (z < 0.92)
         is_leg_r = (x < 0.0) & (z < 0.92)
         is_head = (z > 1.50) & (np.abs(x) < 0.18)
@@ -229,7 +235,7 @@ def bind_clean_weights(ob, arm, is_blue):
         elif bname in torso_bones:
             dists[is_arm_l | is_arm_r, bi] += 0.45
 
-    sigma = 0.12
+    sigma = 0.145 if is_blue else 0.135
     with np.errstate(divide="ignore"):
         w = np.exp(-((dists / sigma) ** 2)) / (np.maximum(dists, 1e-4) ** 2)
     order = np.argsort(-w, axis=1)
@@ -340,16 +346,16 @@ def blue_guard(bounce=0.0):
         "Spine2":     (-8, 0, 8),
         "Neck":       (4, 0, 4),
         "Head":       (6, 0, 2),
-        # Left arm (lead): shoulder forward & up, elbow bent tight so glove sits by left cheek.
-        "Clavicle.L": (0, 6, -10),
-        "UpperArm.L": (-52, 24, -10),
-        "Forearm.L":  (-92, 16, 18),
-        "Hand.L":     (-10, 0, 12),
-        # Right arm (rear): elbow tucked to ribs, glove protecting jaw.
-        "Clavicle.R": (0, -6, 10),
-        "UpperArm.R": (-42, -26, 12),
-        "Forearm.R":  (-104, -18, -16),
-        "Hand.R":     (-10, 0, -12),
+        # Left arm (lead): smooth athletic bend, straight wrist (zero forearm twist).
+        "Clavicle.L": (0, 4, -8),
+        "UpperArm.L": (-36, 14, -8),
+        "Forearm.L":  (-70, 0, 8),
+        "Hand.L":     (0, 0, 0),
+        # Right arm (rear): tight protective guard by jaw, straight wrist.
+        "Clavicle.R": (0, -4, 8),
+        "UpperArm.R": (-28, -14, 8),
+        "Forearm.R":  (-82, 0, -8),
+        "Hand.R":     (0, 0, 0),
         # Athletic staggered boxing stance (left foot forward, right back, knees soft).
         "Thigh.L":    (-18 + bounce * 0.4, -4, 0),
         "Calf.L":     (22 - bounce * 0.4, 0, 0),
