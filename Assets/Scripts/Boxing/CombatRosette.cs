@@ -4,6 +4,7 @@ using UnityEngine.UI;
 namespace Nemesis.Boxing
 {
     // Four tapered points leave the opponent visible through the centre.
+    [RequireComponent(typeof(CanvasRenderer))]
     public sealed class CombatRosette : MaskableGraphic
     {
         static readonly Vector2[] Directions = {Vector2.up, Vector2.left, Vector2.right, Vector2.down};

@@ -109,6 +109,13 @@ namespace Nemesis.Boxing
             }
         }
 
+        public void ResetEffects()
+        {
+            _slipOffset = _slipRoll = _duckOffset = _fovKick = _shakeAmp = _recoilPitch = 0f;
+        }
+
+        public void FightKick() => _fovKick = 6f;
+
         public void AddShake(float amplitude)
         {
             _shakeAmp = Mathf.Max(_shakeAmp, amplitude);
@@ -188,7 +195,7 @@ namespace Nemesis.Boxing
 
             transform.position = pos;
             transform.rotation = rot;
-            _cam.fieldOfView = Mathf.Lerp(tppFov, fppFov + _fovKick, _blend);
+            _cam.fieldOfView = Mathf.Lerp(tppFov, fppFov, _blend) + _fovKick;
         }
     }
 }

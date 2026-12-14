@@ -24,10 +24,16 @@ namespace Nemesis.Boxing
         public bool autoStart = true;
         public float temperature = 0.3f;
 
-        private enum Phase { Warming, Idle, AwaitingRed, Response, RoundBreak, MatchOver }
+        private enum MatchState { Warming, RoundIntro, Idle, AwaitingRed, Response, RoundBreak, MatchOver }
 
-        private Phase _phase = Phase.Warming;
+        private MatchState _phase = MatchState.Warming;
         private int _round = 1;
+        private RoundIntroController intro;
+        public int ResetSerial { get; private set; }
+        public int BlueRoundsWon { get; private set; }
+        public int RedRoundsWon { get; private set; }
+        public bool InIntro => _phase == MatchState.RoundIntro;
+        public bool CombatActive => _phase == MatchState.Idle || _phase == MatchState.AwaitingRed || _phase == MatchState.Response;
         private int _ticksLeft = RingStateSerializer.TicksPerRound;
         private float _tickStart;
         private float _requestStart;
@@ -59,14 +65,14 @@ namespace Nemesis.Boxing
 
         public int Round { get { return _round; } }
         public int Rounds { get { return RingStateSerializer.Rounds; } }
-        public float SecondsLeft { get { return _ticksLeft * tickSeconds; } }
+        public float SecondsLeft { get; private set; }
         public int TicksLeft { get { return _ticksLeft; } }
         public string RedStyle { get { return redStyle; } }
         public string LastBlueAction { get { return _lastBlue; } }
         public string LastRedAction { get { return _lastRed; } }
         public string[] LastObs { get { return _lastObs; } }
         public string StatusLine { get { return _statusLine; } }
-        public bool IsMatchOver { get { return _phase == Phase.MatchOver; } }
+        public bool IsMatchOver { get { return _phase == MatchState.MatchOver; } }
         public string WinnerText { get; private set; }
         public string LastBoutPath { get { return _lastBoutPath; } }
         public string AdaptStatus { get { return _adaptStatus; } }
@@ -80,8 +86,8 @@ namespace Nemesis.Boxing
             decisionTimeoutMs = NemesisLaunchConfig.DecisionTimeoutMs;
             if (blue != null && red != null)
             {
-                blue.Configure("blue", new Vector2(-0.9f, 0f));
-                red.Configure("red", new Vector2(0.9f, 0f));
+                blue.Configure("blue", new Vector2(-1.2f, 0f));
+                red.Configure("red", new Vector2(1.2f, 0f));
                 blue.SetOpponent(red.transform);
                 red.SetOpponent(blue.transform);
             }
@@ -102,19 +108,14 @@ namespace Nemesis.Boxing
             Time.timeScale = 1f;
             _turnCounter = 0;
             Phase7Score.Reset();
-            blue.State.FullReset();
-            red.State.FullReset();
-            retryAt = 0;
-            if (blueInput != null) blueInput.SetEnabled(true);
+            BlueRoundsWon = RedRoundsWon = 0;
+            WinnerText = "";
+            _adaptStatus = _lastBoutPath = "";
+            _adaptVersion = _adaptTurnsRelabeled = 0;
+            _adaptTotalSeconds = 0f;
             _recorder.Begin(redStyle);
+            if (aiClient != null) aiClient.Connect();
             ResetRound();
-            _phase = Phase.Idle;
-            _tickStart = Time.time;
-            if (aiClient != null)
-            {
-                aiClient.Connect();
-                SendReset();
-            }
         }
 
         public void SetStyle(string style)
@@ -136,13 +137,19 @@ namespace Nemesis.Boxing
             blueRecoverAt = redRecoverAt = 0f;
             _ticksLeft = RingStateSerializer.TicksPerRound;
             movement.Consume("N_IDL");
-            if (blueInput != null) blueInput.Clear();
-            if (blue != null) blue.State.RoundReset(-0.9f);
-            if (red != null) red.State.RoundReset(0.9f);
-            if (blue != null) blue.ResetVisuals();
-            if (red != null) red.ResetVisuals();
+            ResetSerial++;
+            SecondsLeft = RingStateSerializer.RoundSeconds;
+            retryAt = responseAt = 0f;
+            incoming = null;
+            if (blueInput != null) blueInput.SetEnabled(false);
+            ResetFighter(blue);
+            ResetFighter(red);
             if (vfx != null) vfx.ResetVfx();
-            if (audioController != null) audioController.PlayBell();
+            if (cameraController != null) cameraController.ResetEffects();
+            if (intro == null) intro = gameObject.AddComponent<RoundIntroController>();
+            _phase = MatchState.RoundIntro;
+            intro.Begin(_round, audioController, cameraController);
+            if (aiClient != null) SendReset();
             _redTelegraph = false;
             _lastBlue = "N_IDL";
             _lastRed = "N_IDL";
@@ -150,6 +157,14 @@ namespace Nemesis.Boxing
             _lastObs = new string[7];
             _serverUp = false;
             _pendingSeq = -1;
+        }
+
+        private static void ResetFighter(BoxerController fighter)
+        {
+            fighter.State.RoundReset(fighter.startPosition.x);
+            Vector3 forward = fighter.startPosition.x < 0f ? Vector3.right : Vector3.left;
+            fighter.transform.SetPositionAndRotation(new Vector3(fighter.State.pos.x, 0f, 0f), Quaternion.LookRotation(forward));
+            fighter.ResetVisuals();
         }
 
         private void AdvanceFootwork()
@@ -176,6 +191,8 @@ namespace Nemesis.Boxing
                 blue.State.pos = center - offset;
                 red.State.pos = center + offset;
             }
+            blue.State.pos = RingGeometry.ClampPoint(blue.State.pos);
+            red.State.pos = RingGeometry.ClampPoint(red.State.pos);
             blue.State.lastVel = blue.State.pos - start;
             movement.Add(blue.State.lastVel, axis);
         }
@@ -185,8 +202,16 @@ namespace Nemesis.Boxing
             if (Time.timeScale == 0f) return;
             DispatchContact(ref fromBlue, red, true);
             DispatchContact(ref fromRed, blue, false);
-            if (_phase == Phase.Idle || _phase == Phase.AwaitingRed || _phase == Phase.Response)
+            if (CombatActive)
+            {
+                SecondsLeft = Mathf.Max(0f, SecondsLeft - Time.deltaTime);
+                if (SecondsLeft <= 0f)
+                {
+                    FinishRound(false);
+                    return;
+                }
                 AdvanceFootwork();
+            }
             if (aiClient != null)
             {
                 ServerReply reply;
@@ -201,53 +226,61 @@ namespace Nemesis.Boxing
                 }
             }
 
+            if (InIntro)
+            {
+                if (intro.Advance(Time.unscaledDeltaTime))
+                {
+                    _phase = MatchState.Idle;
+                    if (blueInput != null) blueInput.SetEnabled(true);
+                    BeginTick();
+                }
+                return;
+            }
             HandleHotkeys();
-            if (_phase == Phase.Response)
+            if (_phase == MatchState.Response)
             {
                 if (Time.time >= responseAt) ResolveTick(incoming);
                 return;
             }
 
-            if (_phase == Phase.Warming) return;
+            if (_phase == MatchState.Warming) return;
 
-            if (_phase == Phase.MatchOver)
+            if (_phase == MatchState.MatchOver)
             {
                 if (!AdaptRunning && Input.GetKeyDown(KeyCode.R)) BeginMatch();
                 return;
             }
 
-            if (_phase == Phase.RoundBreak)
+            if (_phase == MatchState.RoundBreak)
             {
-                _phaseTimer -= Time.deltaTime;
+                if (intro.Showing && !intro.Advance(Time.unscaledDeltaTime)) return;
+                _phaseTimer -= Time.unscaledDeltaTime;
                 if (_phaseTimer <= 0f)
                 {
-                    _round++;
-                    if (_round > RingStateSerializer.Rounds)
-                    {
-                        _round = RingStateSerializer.Rounds;
+                    if (_round >= Rounds || BlueRoundsWon >= 2 || RedRoundsWon >= 2)
                         EndMatch();
-                    }
                     else
                     {
+                        _round++;
                         ResetRound();
-                        _phase = Phase.Idle;
-                        _tickStart = Time.time;
-                        if (aiClient != null) SendReset();
                     }
                 }
                 return;
             }
 
-            if (_phase == Phase.Idle)
+            if (_phase == MatchState.Idle)
             {
-                if (Time.time - _tickStart >= tickSeconds)
+                // Schedule against the round clock so frame rounding does not
+                // accumulate across the 200 decisions.
+                float due = (RingStateSerializer.TicksPerRound - _ticksLeft) * tickSeconds;
+                if (_ticksLeft > 0 && RingStateSerializer.RoundSeconds - SecondsLeft >= due)
                 {
                     BeginTick();
                 }
                 return;
             }
 
-            if (_phase == Phase.AwaitingRed)
+            if (_phase == MatchState.AwaitingRed)
             {
                 float elapsedMs = (Time.time - _requestStart) * 1000f;
                 if (elapsedMs >= decisionTimeoutMs)
@@ -344,7 +377,7 @@ namespace Nemesis.Boxing
                 return;
             }
 
-            if (reply.seq != _pendingSeq || _phase != Phase.AwaitingRed) return;
+            if (reply.seq != _pendingSeq || _phase != MatchState.AwaitingRed) return;
 
             if (reply.transportError)
             {
@@ -385,7 +418,7 @@ namespace Nemesis.Boxing
                 _requestStart = Time.time;
                 if (!aiClient.IsConnected) retryAt = Time.time + 3f;
                 _pendingSeq = aiClient.SendStep(_lastBlue, _lastObs, _lastObs[3], temperature);
-                _phase = Phase.AwaitingRed;
+                _phase = MatchState.AwaitingRed;
             }
             else
             {
@@ -397,7 +430,7 @@ namespace Nemesis.Boxing
         private void PrepareTick(string action)
         {
             incoming = action;
-            _phase = Phase.Response;
+            _phase = MatchState.Response;
             float fastAt = _tickStart + DefenseSeconds + 0.08f;
             float reactAt = Time.time + 0.14f;
             float maxAt = _tickStart + Mathf.Max(0.27f, tickSeconds - 0.03f);
@@ -452,19 +485,22 @@ namespace Nemesis.Boxing
 
             _ticksLeft--;
             _pendingSeq = -1;
-            _phase = Phase.Idle;
+            _phase = MatchState.Idle;
 
-            if (blue.State.IsDown || red.State.IsDown)
-            {
-                EndMatch();
-                return;
-            }
-            if (_ticksLeft <= 0)
-            {
-                _phase = Phase.RoundBreak;
-                _phaseTimer = 1.2f;
-                _statusLine = "end of round " + _round;
-            }
+            if (blue.State.IsDown || red.State.IsDown) FinishRound(true);
+        }
+
+        private void FinishRound(bool knockout)
+        {
+            if (BlueHp > RedHp) BlueRoundsWon++;
+            if (RedHp > BlueHp) RedRoundsWon++;
+            _phase = MatchState.RoundBreak;
+            _pendingSeq = -1;
+            _ticksLeft = 0;
+            _phaseTimer = 2f;
+            if (blueInput != null) blueInput.SetEnabled(false);
+            intro.ShowResult(knockout);
+            _statusLine = "end of round " + _round;
         }
 
         /// <summary>
@@ -607,17 +643,14 @@ namespace Nemesis.Boxing
 
         private void EndMatch()
         {
-            _phase = Phase.MatchOver;
+            _phase = MatchState.MatchOver;
             if (blue == null || red == null) return;
-            string winner = "draw";
-            if (blue.State.IsDown && !red.State.IsDown) WinnerText = "RED WINS BY KO";
-            else if (red.State.IsDown && !blue.State.IsDown) WinnerText = "BLUE WINS BY KO";
-            else if (blue.State.hp > red.State.hp) WinnerText = "BLUE WINS ON POINTS";
-            else if (red.State.hp > blue.State.hp) WinnerText = "RED WINS ON POINTS";
-            else WinnerText = "DRAW";
-            if (WinnerText.StartsWith("RED")) winner = "red";
-            else if (WinnerText.StartsWith("BLUE")) winner = "blue";
+            string winner = BlueRoundsWon > RedRoundsWon ? "blue" :
+                RedRoundsWon > BlueRoundsWon ? "red" : "draw";
+            WinnerText = winner == "draw" ? "DRAW" : winner.ToUpperInvariant() + " WINS";
             _statusLine = WinnerText;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
             if (blueInput != null) blueInput.SetEnabled(false);
 
             // Phase 5: persist the bout so the relabeler can pick it up.

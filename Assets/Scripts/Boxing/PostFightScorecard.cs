@@ -29,7 +29,7 @@ namespace Nemesis.Boxing
             GUILayout.BeginArea(new Rect((Screen.width - w) * 0.5f, Screen.height * 0.08f, w, Screen.height * 0.84f), GUI.skin.box);
             GUILayout.Space(8);
             GUILayout.Label(_match.WinnerText, _heading);
-            GUILayout.Label("THREE ROUND SCORECARD", _cell);
+            GUILayout.Label("ROUND WINS    BLUE " + _match.BlueRoundsWon + "   /   RED " + _match.RedRoundsWon, _cell);
             GUILayout.Space(10);
             GUILayout.BeginHorizontal();
             Cell("ROUND", 0.7f); Cell("BLUE DMG / HITS", 1.2f); Cell("RED DMG / HITS", 1.2f);
@@ -37,7 +37,7 @@ namespace Nemesis.Boxing
             GUILayout.EndHorizontal();
             float blueDamage = 0f, redDamage = 0f;
             int blueHits = 0, redHits = 0, blueBlocks = 0, redBlocks = 0, blueCounters = 0, redCounters = 0;
-            for (int i = 0; i < Phase7Score.Rounds.Length; i++)
+            for (int i = 0; i < _match.Round; i++)
             {
                 Phase7RoundScore s = Phase7Score.Rounds[i];
                 GUILayout.BeginHorizontal();

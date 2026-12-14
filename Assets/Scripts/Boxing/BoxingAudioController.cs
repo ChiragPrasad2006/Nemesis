@@ -14,6 +14,7 @@ namespace Nemesis.Boxing
         private AudioClip _block;
         private AudioClip _counter;
         private AudioClip _bell;
+        private AudioClip _chime;
 
         private void Awake()
         {
@@ -32,6 +33,22 @@ namespace Nemesis.Boxing
             _block = BuildBlock(sr, 0.12f);
             _counter = BuildCounter(sr, 0.24f);
             _bell = BuildBell(sr, 1.4f);
+            float[] samples = new float[sr / 5];
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float t = (float)i / sr;
+                float phase = 2f * Mathf.PI * 660f * t;
+                samples[i] = (Mathf.Sin(phase) + .28f * Mathf.Sin(2f * phase))
+                    * Mathf.Min(1f, 500f * t) * Mathf.Exp(-31f * t);
+            }
+            _chime = AudioClip.Create("Countdown", samples.Length, 1, sr, false);
+            _chime.SetData(samples, 0);
+        }
+
+        public void PlayCount(int number)
+        {
+            _source.pitch = 1f + (3 - number) * .125f;
+            _source.PlayOneShot(_chime, masterVolume * .55f);
         }
 
         private static AudioClip BuildWhoosh(int sr, float dur)

@@ -24,7 +24,7 @@ namespace Nemesis.Boxing
 
         public string Peek { get { return _buffered ?? "N_IDL"; } }
         public string ActiveZone { get { return _zone; } }
-        public bool IsCharging { get { return Input.GetMouseButton(0); } }
+        public bool IsCharging { get { return inputEnabled && Input.GetMouseButton(0); } }
         public bool PerfectWindow { get { return Time.time <= _defenseWindowUntil; } }
         public bool PerfectBlockFlash { get { return _perfectBlockLatched || Time.time <= _perfectBlockUntil; } }
         public bool PerfectDodgeFlash { get { return _perfectDodgeLatched || Time.time <= _perfectDodgeUntil; } }
@@ -41,7 +41,9 @@ namespace Nemesis.Boxing
         {
             ClearCombatFlags();
             _followUpStrike = _chargeZone = null;
-            _defenseWindowUntil = -1f;
+            _defenseWindowUntil = _perfectBlockUntil = _perfectDodgeUntil = _masterCounterUntil = -1f;
+            aim = Vector3.zero;
+            _zone = "UP";
             _buffered = null;
             DefenseAction = null;
             RiposteAction = null;

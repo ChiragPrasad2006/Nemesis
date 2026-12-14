@@ -42,21 +42,11 @@ namespace Nemesis.Boxing
             lastVel = Vector2.zero;
         }
 
-        // Between-round recovery, same numbers as Boxer.round_reset.
         public void RoundReset(float offset)
         {
+            FullReset();
             pos = new Vector2(offset, 0f);
-            lastVel = Vector2.zero;
-            stamina = Mathf.Min(100f, stamina + 25f);
-            guard = Mathf.Min(100f, guard + 20f);
-            stagger = 0;
-            hitstun = 0;
-            windup = null;
-            streak = 0;
-            chainSeq.Clear();
-            counterKind = null;
-            exposed = null;
-            lastAction = "N_IDL";
+            yaw = offset < 0f ? 0f : Mathf.PI;
         }
 
         public void FullReset()
