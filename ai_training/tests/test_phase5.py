@@ -43,7 +43,7 @@ from boxing_sim.vocab import (  # noqa: E402
 
 CSHARP_RECORDER = REPO_ROOT / "Assets" / "Scripts" / "Boxing" / "BoutRecorder.cs"
 CSHARP_MATCH = REPO_ROOT / "Assets" / "Scripts" / "Boxing" / "MatchManager.cs"
-CSHARP_HUD = REPO_ROOT / "Assets" / "Scripts" / "Boxing" / "ArenaHud.cs"
+CSHARP_HUD = REPO_ROOT / "Assets" / "Scripts" / "Boxing" / "PostFightScorecard.cs"
 CSHARP_CLIENT = REPO_ROOT / "Assets" / "Scripts" / "Boxing" / "NemesisTcpClient.cs"
 
 HAS_MODEL = bool(available_models())
@@ -156,7 +156,7 @@ def test_unity_hud_and_matchmanager_expose_the_f9_trigger():
     assert "KeyCode.F9" in match
     assert "TriggerAdapt" in match
     assert "SendAdapt" in match
-    assert "ADAPT AI (F9)" in hud
+    assert "ADAPT AI" in hud and "_match.TriggerAdapt()" in hud
     assert "AdaptStatus" in hud
     assert '"adapt"' in client or "cmd = \"adapt\"" in client
     assert "bout_path" in client
@@ -413,6 +413,39 @@ def test_embedding_rows_are_frozen_during_the_update():
     assert not any("embed_tokens" in name for name in names)
     assert any("lora" in name for name in names)
     assert trainable
+
+
+def test_adaptive_merge_uses_full_precision(monkeypatch, tmp_path):
+    from ai_training.adaptive import adapt_model
+
+    command = []
+    monkeypatch.setattr(adapt_model.subprocess, "run", lambda cmd, **kw: command.extend(cmd))
+    adapt_model.run_merge(tmp_path, tmp_path, tmp_path / "parity.json")
+    assert command[command.index("--precision") + 1] == "float32"
+
+
+def test_bad_export_preserves_playable_model(monkeypatch, tmp_path):
+    from argparse import Namespace
+    from ai_training.adaptive import adapt_model
+
+    served = tmp_path / "active.gguf"
+    served.write_bytes(b"previous")
+
+    def quantize(merged, f16, folder, results):
+        folder.mkdir()
+        (folder / "nemesis_gemma3_1b_q4_k_m.gguf").write_bytes(b"invalid")
+
+    def reject(path):
+        assert path.read_bytes() == b"invalid"
+        raise RuntimeError("verification failed")
+
+    monkeypatch.setattr(adapt_model, "run_merge", lambda *args: 0)
+    monkeypatch.setattr(adapt_model, "run_fix_tokenizer", lambda *args: 0)
+    monkeypatch.setattr(adapt_model, "run_quantize", quantize)
+    monkeypatch.setattr(adapt_model, "verify_gguf", reject)
+    with pytest.raises(RuntimeError, match="verification failed"):
+        adapt_model.stage_export(Namespace(out_adapter=tmp_path, out_gguf=served))
+    assert served.read_bytes() == b"previous"
 
 
 def test_engine_exposes_a_vram_release_handshake():

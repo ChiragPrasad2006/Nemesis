@@ -13,16 +13,16 @@ What it does
    drift between bouts.
 4. Saves the adapter to ``D:\\MLops\\nemesis_exports\\adapted\\latest_adapter``
    with versioned backups (``v1``, ``v2`` - the last two are kept).
-5. Merges the adapter into BF16, converts it to GGUF and quantises it to
+5. Merges the adapter into FP32, converts it to GGUF and quantises it to
    ``Q4_K_M`` at ``D:\\MLops\\nemesis_exports\\adapted\\
    nemesis_gemma3_1b_adapted_q4_k_m.gguf``.
-6. Deletes the temporary merged BF16 folder and the intermediate ``F16`` GGUF
+6. Deletes the temporary merged FP32 folder and the intermediate ``F16`` GGUF
    as soon as the adapted ``Q4_K_M`` is verified.
 7. Logs the wall-clock breakdown to
    ``ai_training/results/phase5_adapt_log.json``.
 
 Everything large stays on the ``D:`` drive - the ``C:`` drive has no room for
-a merged 2 GB checkpoint.
+a merged 4 GB checkpoint.
 
 Run with::
 
@@ -71,7 +71,7 @@ ADAPT_LOG_PATH = RESULTS_DIR / "phase5_adapt_log.json"
 
 #: The hand-off between the training stage and the export stage. The two run
 #: as separate processes because this box runs close to its commit limit: the
-#: CPU merge of a 2 GB BF16 checkpoint cannot coexist with the torch training
+#: CPU merge of a 4 GB FP32 checkpoint cannot coexist with the torch training
 #: process (the mmap fails with "the paging file is too small").
 TRAIN_STAGE_PATH = RESULTS_DIR / "phase5_train_stage.json"
 
@@ -133,7 +133,7 @@ def _make_mix_dataset(torch, canonical_loss_mask):
 
     It is a factory rather than a module-level class so that importing this
     module does not pull torch in: the export stage has to run next to the
-    CPU merge of a 2 GB BF16 checkpoint, and torch's runtime would eat
+    CPU merge of a 4 GB FP32 checkpoint, and torch's runtime would eat
     ~1.2 GB of the box's commit limit.
     """
 
@@ -467,10 +467,10 @@ def rotate_backups(adapter_dir: Path, keep: int = 2) -> List[Path]:
 
 
 def run_merge(adapter_dir: Path, out_dir: Path, parity_out: Path) -> float:
-    """Merge the adapter into a BF16 checkpoint via the Phase 3 exporter.
+    """Merge the adapter into an FP32 checkpoint via the Phase 3 exporter.
 
     The merge runs on the **CPU**: the safetensors writer materialises the
-    whole 2 GB state dict in RAM on top of the resident model, which exhausts
+    whole 4 GB state dict in RAM on top of the resident model, which exhausts
     a 16 GB box that is already running Unity. The training step has
     released the GPU by then, so the merge costs no VRAM at all.
     """
@@ -486,6 +486,10 @@ def run_merge(adapter_dir: Path, out_dir: Path, parity_out: Path) -> float:
         str(out_dir),
         "--windows",
         "4",
+        # BF16 rounding can change close action rankings after adaptation.
+        # Merge and compare in FP32 before the GGUF converter casts to F16.
+        "--precision",
+        "float32",
         "--device",
         "cpu",
         "--parity-out",
@@ -499,7 +503,7 @@ def run_merge(adapter_dir: Path, out_dir: Path, parity_out: Path) -> float:
     env = dict(os.environ)
     env["PYTHONFAULTHANDLER"] = "1"
 
-    # The CPU merge of a 2 GB BF16 checkpoint sits close to the box's
+    # The CPU merge of a 4 GB FP32 checkpoint sits close to the box's
     # commit limit, and the native allocator occasionally dies with an
     # access violation (0xC0000005) instead of raising. One retry, after a
     # short pause for the pagefile to settle, clears it.
@@ -610,7 +614,7 @@ def verify_gguf(path: Path) -> Dict[str, object]:
 
 
 def cleanup(merged_dir: Path, f16: Path) -> Dict[str, bool]:
-    """Delete the temporary merged BF16 folder and the intermediate F16 GGUF."""
+    """Delete the temporary merged FP32 folder and the intermediate F16 GGUF."""
     report = {"merged_deleted": False, "f16_deleted": False}
     if merged_dir.exists():
         shutil.rmtree(merged_dir, ignore_errors=True)
@@ -783,13 +787,11 @@ def stage_export(args: argparse.Namespace) -> Dict[str, object]:
     produced = quant_dir / "nemesis_gemma3_1b_q4_k_m.gguf"
     if not produced.exists():
         raise SystemExit(f"the quantiser did not produce {produced}")
-    if out_gguf.exists():
-        out_gguf.unlink()
-    shutil.move(str(produced), str(out_gguf))
+    verification = verify_gguf(produced)
+    produced.replace(out_gguf)
+    verification["path"] = str(out_gguf)
     shutil.rmtree(quant_dir, ignore_errors=True)
 
-    # Verify the adapted Q4_K_M loads cleanly *before* deleting anything.
-    verification = verify_gguf(out_gguf)
     print(f"  verified {out_gguf.name}: {verification['model_desc']}", flush=True)
 
     cleanup_report = cleanup(merged_dir, f16)
@@ -834,7 +836,7 @@ def main() -> None:
         return
 
     # ---- all: train here, then export in a *fresh* process ---------------
-    # The export stage has to merge a 2 GB BF16 checkpoint on the CPU, and
+    # The export stage has to merge a 4 GB FP32 checkpoint on the CPU, and
     # this box runs close to its commit limit: keeping the torch training
     # process alive next to the merge makes the mmap fail with
     # "The paging file is too small for this operation to complete".

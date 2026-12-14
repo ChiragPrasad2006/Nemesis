@@ -9,99 +9,99 @@
     "warmup_steps": 6,
     "trainable_parameters": 13045760,
     "peak_vram_gb": 1.7740812301635742,
-    "wall_seconds": 402.9,
+    "wall_seconds": 598.9,
     "history": [
       {
         "step": 10,
-        "loss": 1.279855903983116,
+        "loss": 1.154625453054905,
         "lr": 4.991888170890841e-05,
         "peak_vram_gb": 1.7740812301635742,
-        "seconds_per_step": 2.5887715339660646
+        "seconds_per_step": 8.539715123176574
       },
       {
         "step": 20,
-        "loss": 1.1210405945777893,
+        "loss": 1.0996406003832817,
         "lr": 4.849214197843005e-05,
         "peak_vram_gb": 1.7740812301635742,
-        "seconds_per_step": 2.3052714586257936
+        "seconds_per_step": 6.565373647212982
       },
       {
         "step": 30,
-        "loss": 1.078560782968998,
+        "loss": 1.073407281935215,
         "lr": 4.538692125944823e-05,
         "peak_vram_gb": 1.7740812301635742,
-        "seconds_per_step": 2.1771090269088744
+        "seconds_per_step": 5.894389621416727
       },
       {
         "step": 40,
-        "loss": 1.0864116750657558,
+        "loss": 1.0538980662822723,
         "lr": 4.0837551926379615e-05,
         "peak_vram_gb": 1.7740812301635742,
-        "seconds_per_step": 2.0941985130310057
+        "seconds_per_step": 5.630714762210846
       },
       {
         "step": 50,
-        "loss": 0.9029361307621002,
+        "loss": 0.887532664835453,
         "lr": 3.51873475837611e-05,
         "peak_vram_gb": 1.7740812301635742,
-        "seconds_per_step": 2.144642391204834
+        "seconds_per_step": 5.50556902885437
       },
       {
         "step": 60,
-        "loss": 0.9276625789701939,
+        "loss": 0.8679239526391029,
         "lr": 2.8862695248609388e-05,
         "peak_vram_gb": 1.7740812301635742,
-        "seconds_per_step": 2.6921608169873554
+        "seconds_per_step": 5.402381467819214
       },
       {
         "step": 70,
-        "loss": 0.9337837480008602,
+        "loss": 0.8854512892663479,
         "lr": 2.2340878480832565e-05,
         "peak_vram_gb": 1.7740812301635742,
-        "seconds_per_step": 3.0338218007768902
+        "seconds_per_step": 5.304389936583383
       },
       {
         "step": 80,
-        "loss": 0.9169958546757698,
+        "loss": 0.8562749613076448,
         "lr": 1.611405965696041e-05,
         "peak_vram_gb": 1.7740812301635742,
-        "seconds_per_step": 3.3108653247356417
+        "seconds_per_step": 5.224778473377228
       },
       {
         "step": 90,
-        "loss": 1.0042916707694531,
+        "loss": 0.9414694864302874,
         "lr": 1.0652139428866306e-05,
         "peak_vram_gb": 1.7740812301635742,
-        "seconds_per_step": 3.3997646861606174
+        "seconds_per_step": 5.148649880621169
       },
       {
         "step": 100,
-        "loss": 0.942247013375163,
+        "loss": 0.8842875339090824,
         "lr": 6.367296141264947e-06,
         "peak_vram_gb": 1.7740812301635742,
-        "seconds_per_step": 3.308071575164795
+        "seconds_per_step": 5.0809343361854555
       },
       {
         "step": 110,
-        "loss": 0.8443127430975437,
+        "loss": 0.763495072722435,
         "lr": 3.5828812053616974e-06,
         "peak_vram_gb": 1.7740812301635742,
-        "seconds_per_step": 3.3839219136671588
+        "seconds_per_step": 5.030364235964688
       },
       {
         "step": 120,
-        "loss": 0.9275870032608509,
+        "loss": 0.8380027312785387,
         "lr": 2.509017708157404e-06,
         "peak_vram_gb": 1.7740812301635742,
-        "seconds_per_step": 3.35771203438441
+        "seconds_per_step": 4.991124926010768
       }
     ]
   },
-  "train_s": 402.9,
+  "train_s": 598.9,
   "peak_vram_gb": 1.7740812301635742,
-  "relabel_s": 0.1,
+  "relabel_s": 0.3,
   "device": "NVIDIA GeForce RTX 5060 Ti",
-  "start_adapter": "C:\\Users\\Kmai1\\Documents\\GitHub\\Nemesis\\ai_training\\checkpoints\\gemma3_qlora\\best",
+  "start_adapter": "D:\\MLops\\nemesis_exports\\adapted\\latest_adapter",
   "out_adapter": "D:\\MLops\\nemesis_exports\\adapted\\latest_adapter",
   "replay_mix": "D:\\MLops\\nemesis_exports\\adapted\\replay_mix.jsonl",
   "replay_windows": 400

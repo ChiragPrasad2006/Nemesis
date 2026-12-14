@@ -21,14 +21,14 @@
   "windows": 4,
   "supervised_positions_per_window": 42,
   "red_act_candidates": 21,
-  "top1_agreement": 0.9940476417541504,
-  "max_abs_logit_diff": 0.197265625,
-  "mean_abs_logit_diff": 0.026156017556786537,
+  "top1_agreement": 0.9702380895614624,
+  "max_abs_logit_diff": 0.5,
+  "mean_abs_logit_diff": 0.04661431163549423,
   "reload_embedding_max_l2": 0.0,
   "tied_embed_lm_head_after_reload": true,
   "spliced_trainable_token_layers": 0,
   "device": "cpu",
-  "merge_seconds": 196.0,
+  "merge_seconds": 289.6,
   "threshold_top1": 0.99,
-  "passed": true
+  "passed": false
 }

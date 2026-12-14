@@ -1,4 +1,4 @@
-"""Part A - lossless BF16 merge of the Phase 2 adapter + parity gate.
+"""Part A - precision-selectable merge of the Phase 2 adapter + parity gate.
 
 Run with::
 
@@ -6,7 +6,7 @@ Run with::
 
 What it does
 ------------
-1. Loads ``C:\\models\\gemma-3-1b-pt`` in **bfloat16** (never the 4-bit BnB
+1. Loads ``C:\\models\\gemma-3-1b-pt`` in **bfloat16** by default (never the 4-bit BnB
    weights - merging LoRA into NF4 is lossy by construction).
 2. Wraps it with the full-epoch PEFT adapter (LoRA r=16 + the 63
    ``trainable_token_indices`` rows ``<unused0>..<unused62>``).
@@ -73,6 +73,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--base", default=str(MODEL_PATH))
     p.add_argument("--adapter", default=str(ADAPTER_DIR))
     p.add_argument("--out", default=str(MERGED_DIR))
+    p.add_argument("--precision", choices=("bfloat16", "float32"), default="bfloat16")
     p.add_argument("--windows", type=int, default=16)
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--parity-out", default=str(RESULTS_DIR / "phase3_merge_parity.json"))
@@ -229,17 +230,17 @@ def run_merge(args: argparse.Namespace, device) -> Dict[str, object]:
 
     t0 = time.time()
     on_cpu = str(device).startswith("cpu")
-    print(f"loading base in bfloat16 on {device}: {args.base}", flush=True)
+    print(f"loading base in {args.dtype} on {device}: {args.base}", flush=True)
     if on_cpu:
         # The CPU path avoids the GPU->CPU copy that ``save_pretrained`` would
         # otherwise need: on the GPU the safetensors writer materialises the
-        # whole 2 GB state dict in RAM on top of the resident model, which
+        # whole state dict in RAM on top of the resident model, which
         # exhausts a 16 GB box that is already running Unity.
         # ``low_cpu_mem_usage`` keeps transformers from holding a second copy
         # of the checkpoint while it loads.
         base = AutoModelForCausalLM.from_pretrained(
             args.base,
-            dtype=torch.bfloat16,
+            dtype=args.dtype,
             device_map="cpu",
             attn_implementation="eager",
             low_cpu_mem_usage=True,
@@ -247,7 +248,7 @@ def run_merge(args: argparse.Namespace, device) -> Dict[str, object]:
     else:
         base = AutoModelForCausalLM.from_pretrained(
             args.base,
-            dtype=torch.bfloat16,
+            dtype=args.dtype,
             device_map={"": 0},
             attn_implementation="eager",
         )
@@ -281,7 +282,7 @@ def run_merge(args: argparse.Namespace, device) -> Dict[str, object]:
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"saving merged BF16 to {out_dir}", flush=True)
+    print(f"saving merged {args.dtype} to {out_dir}", flush=True)
     merged.save_pretrained(str(out_dir), safe_serialization=True)
     tokenizer.save_pretrained(str(out_dir))
 
@@ -293,7 +294,7 @@ def run_merge(args: argparse.Namespace, device) -> Dict[str, object]:
 
     print("reloading the merged model from disk...", flush=True)
     reloaded = AutoModelForCausalLM.from_pretrained(
-        str(out_dir), dtype=torch.bfloat16, device_map="cpu" if on_cpu else {"": 0},
+        str(out_dir), dtype=args.dtype, device_map="cpu" if on_cpu else {"": 0},
         attn_implementation="eager",
     )
     reloaded.eval()
@@ -327,7 +328,7 @@ def run_parity_only(args: argparse.Namespace, device) -> Dict[str, object]:
     on_cpu = str(device).startswith("cpu")
     device_map = "cpu" if on_cpu else {"": 0}
     base = AutoModelForCausalLM.from_pretrained(
-        args.base, dtype=torch.bfloat16, device_map=device_map,
+        args.base, dtype=args.dtype, device_map=device_map,
         attn_implementation="eager",
     )
     tokenizer = AutoTokenizer.from_pretrained(args.base)
@@ -344,7 +345,7 @@ def run_parity_only(args: argparse.Namespace, device) -> Dict[str, object]:
         torch.cuda.empty_cache()
 
     reloaded = AutoModelForCausalLM.from_pretrained(
-        args.out, dtype=torch.bfloat16, device_map=device_map,
+        args.out, dtype=args.dtype, device_map=device_map,
         attn_implementation="eager",
     ).eval()
     merged_logits = red_act_logits(reloaded, windows, device)
@@ -422,10 +423,11 @@ def parity_gate(state: Dict[str, object], threshold: float = MIN_TOP1_AGREEMENT)
 
 def main() -> None:
     args = parse_args()
+    args.dtype = getattr(torch, args.precision)
     device = torch.device(args.device)
     if str(device).startswith("cpu"):
         # The CPU path is the memory-safe one: the GPU path needs the whole
-        # 2 GB state dict in RAM on top of the resident model.
+        # state dict in RAM on top of the resident model.
         print("device: cpu", flush=True)
     else:
         if not torch.cuda.is_available():
@@ -439,6 +441,7 @@ def main() -> None:
         MIN_TOP1_AGREEMENT_CPU if str(device).startswith("cpu") else MIN_TOP1_AGREEMENT
     )
     report = parity_gate(state, threshold)
+    report["precision"] = args.precision
 
     print(
         f"unused rows changed {report['unused_rows_changed']}/{report['unused_rows_total']} | "
@@ -455,7 +458,7 @@ def main() -> None:
 
     if not report["passed"]:
         raise SystemExit(
-            "MERGE PARITY GATE FAILED - see phase3_merge_parity.json "
+            f"MERGE PARITY GATE FAILED - see {out} "
             f"(top1={report['top1_agreement']:.4f}, "
             f"unused={report['unused_rows_changed']}/{report['unused_rows_total']}, "
             f"control_unchanged={report['control_tokens_unchanged']})"
