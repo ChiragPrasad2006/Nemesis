@@ -24,6 +24,10 @@ from mathutils import Euler, Matrix, Vector, Quaternion
 
 FPS = 30
 TARGET_HEIGHT = 1.84
+WRIST_Z = 1.02
+MAX_FOREARM_ROLL = math.radians(25)
+# Quaternion component curves can overshoot between keys (notably HookR).
+KEY_ROLL_LIMIT = MAX_FOREARM_ROLL - math.radians(1)
 
 BONE_PARENT = {
     "Pelvis": None,
@@ -58,13 +62,13 @@ BLUE_JOINTS = {
     "Neck":       ((0.00,  0.01, 1.50), (0.00,  0.01, 1.59)),
     "Head":       ((0.00,  0.01, 1.59), (0.00,  0.01, 1.84)),
     "Clavicle.L": ((0.06,  0.04, 1.43), (0.25,  0.08, 1.44)),
-    "UpperArm.L": ((0.25,  0.08, 1.44), (0.40,  0.02, 1.14)),
-    "Forearm.L":  ((0.40,  0.02, 1.14), (0.37, -0.10, 1.02)),
-    "Hand.L":     ((0.37, -0.10, 1.02), (0.36, -0.11, 0.76)),
+    "UpperArm.L": ((0.25,  0.08, 1.44), (0.40,  0.065, 1.18)),
+    "Forearm.L":  ((0.40,  0.065, 1.18), (0.397, -0.083, WRIST_Z)),
+    "Hand.L":     ((0.397, -0.083, WRIST_Z), (0.36, -0.15, 0.83)),
     "Clavicle.R": ((-0.06, 0.04, 1.43), (-0.25, 0.08, 1.44)),
-    "UpperArm.R": ((-0.25, 0.08, 1.44), (-0.40, 0.02, 1.14)),
-    "Forearm.R":  ((-0.40, 0.02, 1.14), (-0.37,-0.10, 1.02)),
-    "Hand.R":     ((-0.37,-0.10, 1.02), (-0.36,-0.11, 0.76)),
+    "UpperArm.R": ((-0.25, 0.08, 1.44), (-0.40, 0.065, 1.18)),
+    "Forearm.R":  ((-0.40, 0.065, 1.18), (-0.397,-0.083, WRIST_Z)),
+    "Hand.R":     ((-0.397,-0.083, WRIST_Z), (-0.36,-0.15, 0.83)),
     "Thigh.L":    ((0.14,  0.00, 0.90), (0.21,  0.05, 0.50)),
     "Calf.L":     ((0.21,  0.05, 0.50), (0.25,  0.06, 0.10)),
     "Foot.L":     ((0.25,  0.06, 0.10), (0.25, -0.13, 0.03)),
@@ -210,6 +214,52 @@ def bind_metal_panels(mesh, co, dists, idx):
     return weights
 
 
+def smoothstep(t):
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def blend_blue_arm(w, co, idx, side, mask):
+    # Measure along the bent limb, rather than by distance to the nearest
+    # bone. On the inside of the elbow both bones can be equally close.
+    elbow, wrist = map(np.array, BLUE_JOINTS["Forearm" + side])
+    shoulder = np.array(BLUE_JOINTS["UpperArm" + side][0])
+    axis = wrist - elbow
+    bisector = axis / np.linalg.norm(axis) + (elbow - shoulder) / np.linalg.norm(elbow - shoulder)
+    arm = mask & (co[:, 2] < 1.37)
+    points = co[arm]
+    distance = (points - elbow) @ (bisector / np.linalg.norm(bisector))
+    flex = smoothstep((distance + .12) / .24)
+    # Rigid glove up to the cuff, feathered into the skin over the distal
+    # forearm. Unity's linear skinning needs this even with Blender volume preservation.
+    from_wrist = (wrist - points) @ (axis / np.linalg.norm(axis))
+    skin = smoothstep(from_wrist / .125) * smoothstep((points[:, 2] - WRIST_Z) / .065)
+    w[arm] = 0
+    w[arm, idx["UpperArm" + side]] = skin * (1 - flex)
+    w[arm, idx["Forearm" + side]] = skin * flex
+    w[arm, idx["Hand" + side]] = 1 - skin
+
+    # Carry the shoulder rotation smoothly into the clavicle and chest.
+    # A binary armpit gate stretches individual triangles by up to 30 cm.
+    x, _, z = co.T
+    lateral = x if side == ".L" else -x
+    shoulder_band = (lateral > .125) & (z > 1.185)
+    lateral, height = lateral[shoulder_band], z[shoulder_band]
+    start = 1.185 + .11 * smoothstep((lateral - .235) / .08)
+    shoulder_mix = smoothstep((height - start) / .07) * smoothstep((lateral - .125) / .055)
+    upper = smoothstep((lateral - .16) / .135) * smoothstep((1.58 - height) / .12)
+    clavicle = smoothstep((height - 1.29) / .12) * smoothstep((lateral - .125) / .115)
+    spine = smoothstep((height - 1.29) / .12)
+    target = np.zeros_like(w[shoulder_band])
+    target[:, idx["UpperArm" + side]] = upper
+    target[:, idx["Clavicle" + side]] = (1 - upper) * clavicle
+    target[:, idx["Spine2"]] = (1 - upper) * (1 - clavicle) * spine
+    target[:, idx["Spine1"]] = (1 - upper) * (1 - clavicle) * (1 - spine)
+    source = w[shoulder_band]
+    source /= source.sum(axis=1, keepdims=True)
+    w[shoulder_band] = source + shoulder_mix[:, None] * (target - source)
+
+
 def bind_clean_weights(ob, arm, is_blue):
     mesh = ob.data
     n = len(mesh.vertices)
@@ -281,18 +331,6 @@ def bind_clean_weights(ob, arm, is_blue):
             dists[(is_arm_l | is_arm_r) & (z <= 1.25), bi] += 1.5
             dists[(is_arm_l | is_arm_r) & (z > 1.25), bi] += 0.25
 
-    if is_blue:
-        is_glove_l = is_arm_l & (z < 1.00)
-        is_glove_r = is_arm_r & (z < 1.00)
-        is_fore_l = is_arm_l & (z >= 1.00) & (z < 1.15)
-        is_fore_r = is_arm_r & (z >= 1.00) & (z < 1.15)
-        dists[is_glove_l, idx["UpperArm.L"]] += 2.0
-        dists[is_glove_l, idx["Forearm.L"]] += 0.65
-        dists[is_glove_r, idx["UpperArm.R"]] += 2.0
-        dists[is_glove_r, idx["Forearm.R"]] += 0.65
-        dists[is_fore_l, idx["Hand.L"]] += 0.45
-        dists[is_fore_r, idx["Hand.R"]] += 0.45
-
     sigma = 0.095
     with np.errstate(divide="ignore"):
         w = np.exp(-((dists / sigma) ** 2)) / (np.maximum(dists, 1e-4) ** 2)
@@ -300,14 +338,8 @@ def bind_clean_weights(ob, arm, is_blue):
     if np.any(zero_rows):
         nearest = np.argmin(dists[zero_rows], axis=1)
         w[zero_rows, nearest] = 1.0
-    if is_blue:
-        # Lock glove vertices cleanly to Hand.L / Hand.R so nothing lags behind.
-        gl_l = is_arm_l & (z < 1.005)
-        gl_r = is_arm_r & (z < 1.005)
-        w[gl_l, :] = 0.0
-        w[gl_l, idx["Hand.L"]] = 1.0
-        w[gl_r, :] = 0.0
-        w[gl_r, idx["Hand.R"]] = 1.0
+    blend_blue_arm(w, co, idx, ".L", is_arm_l)
+    blend_blue_arm(w, co, idx, ".R", is_arm_r)
 
     order = np.argsort(-w, axis=1)
     keep = order[:, :4]
@@ -334,6 +366,9 @@ def attach_armature(ob, arm):
     arm.select_set(True)
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.parent_set(type="ARMATURE", keep_transform=True)
+    for modifier in ob.modifiers:
+        if modifier.type == "ARMATURE" and modifier.object == arm:
+            modifier.use_deform_preserve_volume = True
 
 
 def split_blue_head(body_ob, arm):
@@ -370,7 +405,7 @@ def split_blue_head(body_ob, arm):
 # around each bone's head! Because Blender bone space is oriented arbitrarily,
 # applying a world-space delta quaternion around the bone's head keeps every
 # limb bending cleanly without guessing bone-local axes.
-def apply_world_euler_pose(arm, world_eulers_deg, root_offset=(0.0, 0.0, 0.0)):
+def apply_world_euler_pose(arm, world_eulers_deg, root_offset=(0.0, 0.0, 0.0), blue=False):
     bones = arm.data.bones
     order = sorted(
         bones.keys(),
@@ -400,19 +435,31 @@ def apply_world_euler_pose(arm, world_eulers_deg, root_offset=(0.0, 0.0, 0.0)):
         if target is not None:
             swing = bone_world_rot.col[1].rotation_difference(Vector(target).normalized())
             bone_world_rot = swing.to_matrix() @ bone_world_rot
-        desired_world_rot[name] = bone_world_rot
-
         # Convert back to pose bone local rotation_quaternion
         if b.parent is None:
             pb.location = (b.matrix_local.inverted().to_3x3()) @ Vector(root_offset)
             rel_mat = rest_world_rot.inverted() @ bone_world_rot
         else:
-            parent_world_delta = parent_rot @ parent_rest.inverted()
             # Actually pb.matrix_basis = rest_local.inv * parent_desired.inv * desired
             rest_rel = parent_rest.inverted() @ rest_world_rot
             desired_rel = parent_rot.inverted() @ bone_world_rot
             rel_mat = rest_rel.inverted() @ desired_rel
         pb.rotation_quaternion = rel_mat.to_quaternion()
+        if blue and name.startswith("Forearm."):
+            # Transfer excess pronation to the shoulder about the upper arm's
+            # own axis. Re-solve the swing to keep the wrist on its target.
+            _, roll = pb.rotation_quaternion.to_swing_twist("Y")
+            limited = max(-KEY_ROLL_LIMIT, min(KEY_ROLL_LIMIT, roll))
+            if limited != roll:
+                transfer = Quaternion((0, 1, 0), roll - limited)
+                pb.parent.rotation_quaternion = pb.parent.rotation_quaternion @ transfer
+                parent_rot = parent_rot @ transfer.to_matrix()
+                desired_world_rot[b.parent.name] = parent_rot
+                inherited = parent_rot @ rest_rel
+                swing, _ = (inherited.inverted() @ bone_world_rot).to_quaternion().to_swing_twist("Y")
+                pb.rotation_quaternion = swing @ Quaternion((0, 1, 0), limited)
+                bone_world_rot = inherited @ pb.rotation_quaternion.to_matrix()
+        desired_world_rot[name] = bone_world_rot
 
 
 def blue_guard(bounce=0.0):
@@ -639,7 +686,7 @@ def make_action(name):
     return action, None
 
 
-def author_actions(arm, moves):
+def author_actions(arm, moves, blue=False):
     bpy.context.scene.render.fps = FPS
     bpy.ops.object.select_all(action="DESELECT")
     arm.select_set(True)
@@ -656,7 +703,7 @@ def author_actions(arm, moves):
         previous = {}
         for t_sec, rot_map, root_off in keys:
             frame = int(round(t_sec * FPS))
-            apply_world_euler_pose(arm, rot_map, root_off)
+            apply_world_euler_pose(arm, rot_map, root_off, blue)
             for pb in arm.pose.bones:
                 if pb.name in previous and pb.rotation_quaternion.dot(previous[pb.name]) < 0:
                     pb.rotation_quaternion.negate()
@@ -774,7 +821,7 @@ def build_blue(obj_path, tex_src, _tex_dst, out_fbx, preview_dir):
     arm = build_armature("Rig", BLUE_JOINTS)
     bind_clean_weights(ob, arm, is_blue=True)
     body_ob, head_ob = split_blue_head(ob, arm)
-    author_actions(arm, refine_boxing(blue_moves(), True))
+    author_actions(arm, refine_boxing(blue_moves(), True), blue=True)
     export_fbx(arm, [body_ob, head_ob], out_fbx)
     render_previews(arm, preview_dir, "blue")
 
