@@ -482,7 +482,7 @@ def main() -> None:
     if not ckpt_path.exists():
         raise SystemExit(
             f"checkpoint not found: {ckpt_path}\n"
-            "Run: D:\\MLops\\.venv\\Scripts\\python.exe -m ai_training.train_mini_transformer"
+            "Run: python -m ai_training.train_mini_transformer"
         )
     model, ckpt = load_checkpoint(str(ckpt_path), device)
     print(

@@ -7,11 +7,6 @@ the converter refuses to pick a BPE pre-tokenizer
 (``NotImplementedError: BPE pre-tokenizer was not recognized``). The vocab and
 merges are identical, so the original files from the base checkpoint are
 restored.
-
-Run with::
-
-    D:\\MLops\\.venv\\Scripts\\python.exe -m ai_training.export.fix_tokenizer
-    D:\\MLops\\.venv\\Scripts\\python.exe -m ai_training.export.fix_tokenizer --merged <dir>
 """
 from __future__ import annotations
 
@@ -20,8 +15,10 @@ import json
 import shutil
 from pathlib import Path
 
-BASE = Path(r"C:\models\gemma-3-1b-pt")
-MERGED = Path(r"D:\MLops\nemesis_exports\gemma3_1b_merged_bf16")
+from ..paths import models_root, resolve_base_model_path
+
+BASE = resolve_base_model_path()
+MERGED = models_root() / "gemma3_1b_merged_bf16"
 #: ``tokenizer.model`` matters most: llama.cpp's converter picks the
 #: SentencePiece vocab path when that file is present and only falls back to
 #: the BPE path (which needs a recognised pre-tokenizer hash) when it is not.
@@ -37,14 +34,32 @@ FILES = (
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--base", default=str(BASE), help="the base HF checkpoint")
+    p.add_argument("--base", default=str(BASE), help="the base HF checkpoint path or repo id")
     p.add_argument("--merged", default=str(MERGED), help="the merged export folder")
     return p.parse_args()
 
 
-def restore(base: Path, merged: Path) -> None:
+def _resolve_base_dir(base_arg: str) -> Path:
+    local = Path(base_arg)
+    if (local / "tokenizer.json").exists():
+        return local
+    from huggingface_hub import snapshot_download
+
+    try:
+        snap = snapshot_download(
+            repo_id=base_arg,
+            allow_patterns=list(FILES),
+            local_files_only=True,
+        )
+    except Exception:
+        snap = snapshot_download(repo_id=base_arg, allow_patterns=list(FILES))
+    return Path(snap)
+
+
+def restore(base: Path | str, merged: Path) -> None:
     """Restore the tokenizer files, verifying the vocab and merges first."""
-    base_tok = json.loads((base / "tokenizer.json").read_text(encoding="utf-8"))
+    base_dir = _resolve_base_dir(str(base))
+    base_tok = json.loads((base_dir / "tokenizer.json").read_text(encoding="utf-8"))
     merged_tok = json.loads((merged / "tokenizer.json").read_text(encoding="utf-8"))
     if base_tok["model"]["vocab"] != merged_tok["model"]["vocab"]:
         raise SystemExit("vocab differs between base and merged tokenizer - abort")
@@ -56,7 +71,7 @@ def restore(base: Path, merged: Path) -> None:
     if not backup.exists():
         shutil.copy2(merged_tok_path, backup)
     for name in FILES:
-        source = base / name
+        source = base_dir / name
         if source.exists():
             shutil.copy2(source, merged / name)
             print(f"restored {name}")
@@ -64,7 +79,7 @@ def restore(base: Path, merged: Path) -> None:
 
 def main() -> None:
     args = parse_args()
-    restore(Path(args.base), Path(args.merged))
+    restore(args.base, Path(args.merged))
     print("tokenizer files restored (vocab + merges verified identical)")
 
 

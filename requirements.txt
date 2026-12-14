@@ -1,0 +1,14 @@
+# Nemesis dependencies for training, live GGUF download, and Phase 5 Adapt AI.
+# Note: live GGUF inference alone (ai_training.inference.server) uses Python stdlib + ctypes only.
+numpy>=1.26,<3
+huggingface_hub>=0.24
+safetensors>=0.4
+gguf>=0.14
+torch>=2.4
+transformers>=4.51
+peft>=0.14
+accelerate>=1.0
+bitsandbytes>=0.45
+sentencepiece>=0.2
+protobuf>=4.25
+pytest>=7.4,<9

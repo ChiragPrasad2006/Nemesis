@@ -19,7 +19,7 @@ namespace Nemesis.Boxing
         public BoxerCameraController cameraController;
 
         public float tickSeconds = RingStateSerializer.Cadence;
-        public float decisionTimeoutMs = 80f;
+        public float decisionTimeoutMs = 220f;
         public string redStyle = BoxingStyles.Adaptive;
         public bool autoStart = true;
         public float temperature = 0.3f;
@@ -77,6 +77,7 @@ namespace Nemesis.Boxing
 
         private void Start()
         {
+            decisionTimeoutMs = NemesisLaunchConfig.DecisionTimeoutMs;
             if (blue != null && red != null)
             {
                 blue.Configure("blue", new Vector2(-0.9f, 0f));
@@ -397,12 +398,16 @@ namespace Nemesis.Boxing
         {
             incoming = action;
             _phase = Phase.Response;
-            responseAt = _tickStart + DefenseSeconds + decisionTimeoutMs / 1000f;
+            float fastAt = _tickStart + DefenseSeconds + 0.08f;
+            float reactAt = Time.time + 0.14f;
+            float maxAt = _tickStart + Mathf.Max(0.27f, tickSeconds - 0.03f);
+            responseAt = Mathf.Min(maxAt, Mathf.Max(fastAt, reactAt));
+            float defenseWindow = Mathf.Min(DefenseSeconds, Mathf.Max(0.12f, responseAt - Time.time));
             string attack = red.State.windup ?? action;
             bool pending = red.State.windup == null && (attack == "A_HKR" || attack == "A_UPP")
                 && red.State.counterKind == null && !BoxingActions.IsChainPrefix(red.State.chainSeq);
             if (!pending && IsStrike(attack) && red.State.stagger == 0 && blueInput != null)
-                blueInput.OpenDefense(attack, DefenseSeconds);
+                blueInput.OpenDefense(attack, defenseWindow);
         }
 
         private void ResolveTick(string redAction)

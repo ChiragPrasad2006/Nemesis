@@ -99,6 +99,12 @@ namespace Nemesis.Boxing
         public int CtxLen { get; private set; }
         public string LastRedAction { get; private set; }
 
+        private void Awake()
+        {
+            host = NemesisLaunchConfig.Host;
+            port = NemesisLaunchConfig.Port;
+        }
+
         private void Start()
         {
             if (autoConnect) Connect();

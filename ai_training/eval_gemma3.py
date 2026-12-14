@@ -1025,8 +1025,7 @@ def main() -> None:
     if not (adapter_dir / "adapter_config.json").exists():
         raise SystemExit(
             f"adapter not found: {adapter_dir}\n"
-            "Run: D:\\MLops\\.venv\\Scripts\\python.exe "
-            "-m ai_training.gemma3_qlora.train_gemma3"
+            "Run: python -m ai_training.gemma3_qlora.train_gemma3"
         )
 
     model = load_adapter(adapter_dir, device=device,

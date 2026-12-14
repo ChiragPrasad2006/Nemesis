@@ -45,7 +45,7 @@ namespace Nemesis.Boxing
             GUILayout.Label(_showControls ? "CONTROLS" : "PAUSED", _heading);
             if (_showControls)
             {
-                GUILayout.Label("WASD   Move / orbit\nMouse   Aim the 4-zone rosette\nLMB   Strike / hold to charge\nRMB   Guard or perfect block\nSpace + A/D/Ctrl/S   Dodge / dash\nV   Toggle FPP / 3PP\nEsc   Resume", GUI.skin.label);
+                GUILayout.Label("WASD   Move / orbit\nMouse   Aim the 4-zone rosette\nLMB   Strike / hold to charge\nRMB   Guard or perfect block\nSpace + A/D/Ctrl/S   Dodge / dash\nV   Toggle FPP / 3PP\nF11   Toggle fullscreen / windowed\nEsc   Resume", GUI.skin.label);
                 if (GUILayout.Button("BACK", _button, GUILayout.Height(44))) _showControls = false;
             }
             else
@@ -54,8 +54,13 @@ namespace Nemesis.Boxing
                 GUILayout.Space(8);
                 GUILayout.Label("Camera", GUI.skin.label);
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("FPP", _button, GUILayout.Height(38))) SetCamera(true);
-                if (GUILayout.Button("3PP", _button, GUILayout.Height(38))) SetCamera(false);
+                if (GUILayout.Button("FPP", _button, GUILayout.Height(36))) SetCamera(true);
+                if (GUILayout.Button("3PP", _button, GUILayout.Height(36))) SetCamera(false);
+                GUILayout.EndHorizontal();
+                GUILayout.Label("Display  (" + (Screen.fullScreen ? "Fullscreen" : "Windowed") + " — F11)", GUI.skin.label);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("FULLSCREEN", _button, GUILayout.Height(36))) MenuSettings.Fullscreen = true;
+                if (GUILayout.Button("WINDOWED", _button, GUILayout.Height(36))) MenuSettings.Fullscreen = false;
                 GUILayout.EndHorizontal();
                 GUILayout.Label("Mouse sensitivity  " + MenuSettings.Sensitivity.ToString("F1"), GUI.skin.label);
                 float sensitivity = GUILayout.HorizontalSlider(MenuSettings.Sensitivity, 0.2f, 3f);

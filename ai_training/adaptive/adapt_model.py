@@ -51,7 +51,7 @@ from ..gemma3_qlora.config import (
     LORA_TARGET_MODULES,
     ModelConfig,
 )
-from ..paths import RESULTS_DIR, select_training_gpu
+from ..paths import RESULTS_DIR, resolve_adapter_dir, resolve_base_model_path, select_training_gpu
 
 from . import (
     ADAPTED_GGUF_PATH,
@@ -64,7 +64,7 @@ from . import (
 )
 
 #: The base adapter the very first between-match update starts from.
-BASE_ADAPTER_DIR = Path(__file__).resolve().parents[1] / "checkpoints" / "gemma3_qlora" / "best"
+BASE_ADAPTER_DIR = resolve_adapter_dir()
 
 #: Where the adaptation log is written.
 ADAPT_LOG_PATH = RESULTS_DIR / "phase5_adapt_log.json"
@@ -75,8 +75,8 @@ ADAPT_LOG_PATH = RESULTS_DIR / "phase5_adapt_log.json"
 #: process (the mmap fails with "the paging file is too small").
 TRAIN_STAGE_PATH = RESULTS_DIR / "phase5_train_stage.json"
 
-#: The base HF model (never on ``C:``'s quota-critical path).
-BASE_MODEL_PATH = r"C:\models\gemma-3-1b-pt"
+#: The base HF model (local folder or Hugging Face Hub id).
+BASE_MODEL_PATH = resolve_base_model_path()
 
 #: The ``<unused0>..<unused62>`` rows that must not move between bouts.
 FROZEN_TOKEN_INDICES: Tuple[int, ...] = tuple(range(6, 69))
@@ -271,9 +271,13 @@ def resolve_start_adapter(explicit: str = "") -> Path:
         return LATEST_ADAPTER_DIR
     if (BASE_ADAPTER_DIR / "adapter_config.json").exists():
         return BASE_ADAPTER_DIR
+    resolved = resolve_adapter_dir()
+    if (resolved / "adapter_config.json").exists():
+        return resolved
     raise FileNotFoundError(
         f"no adapter to start from - neither {LATEST_ADAPTER_DIR} nor "
-        f"{BASE_ADAPTER_DIR} holds an adapter_config.json"
+        f"{BASE_ADAPTER_DIR} holds an adapter_config.json. Run NemesisSetup.exe "
+        "or scripts/download_model.py --adapter first."
     )
 
 
@@ -687,7 +691,7 @@ def stage_train(args: argparse.Namespace) -> Dict[str, object]:
     if not replay_path.exists():
         raise SystemExit(
             f"replay mix not found: {replay_path}\n"
-            "Run: D:\\MLops\\.venv\\Scripts\\python.exe -m ai_training.adaptive.relabel_bout"
+            f"Run: {sys.executable} -m ai_training.adaptive.relabel_bout"
         )
 
     windows = load_replay_mix(replay_path)

@@ -36,12 +36,12 @@ import torch
 
 from ..gemma3_qlora.config import GEMMA_RED_ACT_TOKEN_IDS, GEMMA_UNUSED_TOKEN_IDS
 from ..gemma3_qlora.dataset import supervised_logit_positions
-from ..paths import DATA_DIR, MODEL_PATH, RESULTS_DIR
+from ..paths import DATA_DIR, MODEL_PATH, RESULTS_DIR, ensure_boxing_sim_on_path, models_root, resolve_adapter_dir
 
-#: Where the merged 2 GB BF16 checkpoint lives (never on ``C:``).
-EXPORT_ROOT = Path(r"D:\MLops\nemesis_exports")
+#: Where the merged BF16 checkpoint lives.
+EXPORT_ROOT = models_root()
 MERGED_DIR = EXPORT_ROOT / "gemma3_1b_merged_bf16"
-ADAPTER_DIR = Path(__file__).resolve().parents[1] / "checkpoints" / "gemma3_qlora" / "best"
+ADAPTER_DIR = resolve_adapter_dir()
 
 #: Control text tokens: their rows must be untouched by the adapter.
 CONTROL_WORDS: Tuple[str, ...] = ("the", "boxer", "round", "punch", "boxing")
@@ -83,9 +83,33 @@ def parse_args() -> argparse.Namespace:
 
 # ------------------------------------------------------------------- windows
 def load_windows(path: Path, count: int) -> List[List[int]]:
-    """Read ``count`` windows of the split as boxing ids (``0..62``)."""
+    """Read ``count`` windows of the split as boxing ids (``0..62``).
+
+    If ``val_gemma.jsonl`` is absent (fresh clone without the large dataset),
+    synthesizes ``count`` deterministic validation windows with ``boxing_sim``.
+    """
+    path = Path(path)
+    if not path.exists():
+        ensure_boxing_sim_on_path()
+        from boxing_sim.dataset import bout_identity, bout_samples
+        from boxing_sim.sim import Bout
+
+        synth: List[List[int]] = []
+        bout_idx = 0
+        while len(synth) < count and bout_idx < max(20, count * 2):
+            archetype, style = bout_identity(bout_idx)
+            result = Bout(bout_idx, archetype, style, 20240 + bout_idx).run()
+            bout_idx += 1
+            for sample in bout_samples(result):
+                synth.append([int(x) for x in sample["token_ids"]])
+                if len(synth) >= count:
+                    break
+        if len(synth) < count:
+            raise ValueError(f"only synthesized {len(synth)} windows, need {count}")
+        return synth
+
     windows: List[List[int]] = []
-    with Path(path).open("r", encoding="utf-8") as handle:
+    with path.open("r", encoding="utf-8") as handle:
         for line in handle:
             text = json.loads(line)["text"]
             ids = [int(m) for m in _UNUSED_RE.findall(text)]
@@ -405,11 +429,10 @@ def main() -> None:
         print("device: cpu", flush=True)
     else:
         if not torch.cuda.is_available():
-            raise SystemExit(
-                "CUDA is unavailable - the merge/parity gate needs the RTX 5060 Ti "
-                "(or pass --device cpu)"
-            )
-        print(f"device: {torch.cuda.get_device_name(0)}", flush=True)
+            print("CUDA is unavailable - falling back to CPU for merge/parity gate", flush=True)
+            device = torch.device("cpu")
+        else:
+            print(f"device: {torch.cuda.get_device_name(0)}", flush=True)
 
     state = run_parity_only(args, device) if args.skip_merge else run_merge(args, device)
     threshold = (

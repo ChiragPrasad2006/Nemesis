@@ -41,6 +41,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import shutil
 import socket
 import socketserver
 import subprocess
@@ -50,6 +52,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from ..paths import REPO_ROOT, adapted_dir, user_data_root
 from . import protocol
 from .engine import (
     DEFAULT_N_CTX,
@@ -58,14 +61,31 @@ from .engine import (
     resolve_model_path,
 )
 
-#: The repository root (the pipeline stages run from here).
-REPO_ROOT = Path(__file__).resolve().parents[2]
-
 #: Where the Phase 5 pipeline writes its artefacts.
-ADAPTED_ROOT = Path(r"D:\MLops\nemesis_exports\adapted")
+ADAPTED_ROOT = adapted_dir()
 ADAPTED_GGUF = ADAPTED_ROOT / "nemesis_gemma3_1b_adapted_q4_k_m.gguf"
 REPLAY_MIX = ADAPTED_ROOT / "replay_mix.jsonl"
 RELABEL_SUMMARY = ADAPTED_ROOT / "relabel_summary.json"
+
+
+def _resolve_training_python() -> str:
+    """Return a Python interpreter that can run the Phase 5 adaptation stages."""
+    if not getattr(sys, "frozen", False):
+        return sys.executable
+    candidates = [
+        REPO_ROOT / ".venv" / "Scripts" / "python.exe",
+        user_data_root() / ".venv" / "Scripts" / "python.exe",
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    found = shutil.which("python")
+    if found:
+        return found
+    raise RuntimeError(
+        "Adapt AI requires a local Python training environment (.venv); "
+        "run NemesisSetup.exe setup first."
+    )
 
 
 class EngineServer(socketserver.ThreadingTCPServer):
@@ -233,13 +253,15 @@ class EngineServer(socketserver.ThreadingTCPServer):
             self._adapting = True
 
         try:
+            train_py = _resolve_training_python()
+
             # 1. Free the VRAM.
             self.unload()
 
             # 2. Relabel the bout into the replay mix.
             relabel_seconds = self._run_stage(
                 [
-                    sys.executable,
+                    train_py,
                     "-m",
                     "ai_training.adaptive.relabel_bout",
                     "--bout",
@@ -257,7 +279,7 @@ class EngineServer(socketserver.ThreadingTCPServer):
             #    merges the 2 GB BF16 checkpoint on the CPU.
             train_seconds = self._run_stage(
                 [
-                    sys.executable,
+                    train_py,
                     "-m",
                     "ai_training.adaptive.adapt_model",
                     "--stage",
@@ -275,7 +297,7 @@ class EngineServer(socketserver.ThreadingTCPServer):
             # 4. Merge + Q4_K_M export, in a fresh process.
             export_seconds = self._run_stage(
                 [
-                    sys.executable,
+                    train_py,
                     "-m",
                     "ai_training.adaptive.adapt_model",
                     "--stage",
@@ -331,9 +353,16 @@ class EngineServer(socketserver.ThreadingTCPServer):
         """Run one pipeline stage as a subprocess and return its wall time."""
         print(f"[adapt] $ {' '.join(command)}", flush=True)
         t0 = time.time()
+        env = dict(os.environ)
+        py_paths = [str(REPO_ROOT), str(REPO_ROOT / "boxing_sim")]
+        existing_pp = env.get("PYTHONPATH", "")
+        if existing_pp:
+            py_paths.append(existing_pp)
+        env["PYTHONPATH"] = os.pathsep.join(py_paths)
         result = subprocess.run(
             command,
-            cwd=str(REPO_ROOT),
+            cwd=str(REPO_ROOT) if REPO_ROOT.exists() else None,
+            env=env,
             capture_output=True,
             text=True,
         )
@@ -522,8 +551,8 @@ def build_server(
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--model", default="Q4_K_M", help="Q4_K_M | Q8_0 | a .gguf path")
-    p.add_argument("--host", default=protocol.DEFAULT_HOST)
-    p.add_argument("--port", type=int, default=protocol.DEFAULT_PORT)
+    p.add_argument("--host", default=os.environ.get("NEMESIS_HOST", protocol.DEFAULT_HOST))
+    p.add_argument("--port", type=int, default=int(os.environ.get("NEMESIS_PORT", str(protocol.DEFAULT_PORT))))
     p.add_argument("--temperature", type=float, default=0.3)
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--n-ctx", type=int, default=DEFAULT_N_CTX)

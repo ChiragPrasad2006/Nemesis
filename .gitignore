@@ -196,8 +196,23 @@ ai_training/checkpoints/
 *.log
 
 # Tool caches
+__pycache__/
+*.pyc
+.pytest_cache/
 unsloth_compiled_cache/
+graphify-out
 graphify-out/
+**/graphify-out
+**/graphify-out/
+**/.graphify_*
+/.venv/
+/venv/
+/models/
+/runtime/
+/.nemesis_cache/
+/dist/
+/build/
+*.spec
 *.zip
 
 # Unity generated folders (in addition to the Unity template above)

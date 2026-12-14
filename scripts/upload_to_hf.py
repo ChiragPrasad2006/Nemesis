@@ -20,8 +20,13 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from ai_training.paths import models_root  # noqa: E402
+
 DEFAULT_REPO = "nemesis-gemma3-1b-boxing"
-EXPORT_DIR = Path(r"D:\MLops\nemesis_exports")
+EXPORT_DIR = models_root()
 GGUF_DIR = EXPORT_DIR / "gguf"
 ADAPTER_DIR = REPO_ROOT / "ai_training" / "checkpoints" / "gemma3_qlora" / "best"
 VOCAB_MAP = REPO_ROOT / "boxing_sim" / "data" / "vocab_map.json"

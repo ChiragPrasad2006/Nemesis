@@ -25,8 +25,10 @@ def load(path: Path):
 
 
 def main() -> None:
-    base = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO_ROOT / "ai_training" / "checkpoints" / "gemma3_qlora" / "best"
-    new = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(r"D:\MLops\nemesis_exports\adapted\latest_adapter")
+    from ai_training.paths import adapted_dir, resolve_adapter_dir
+
+    base = Path(sys.argv[1]) if len(sys.argv) > 1 else resolve_adapter_dir()
+    new = Path(sys.argv[2]) if len(sys.argv) > 2 else (adapted_dir() / "latest_adapter")
 
     import torch
 

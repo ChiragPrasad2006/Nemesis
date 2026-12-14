@@ -832,8 +832,16 @@ def main() -> None:
     )
 
     t_start = time.time()
+    detected_device = "cpu"
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            detected_device = torch.cuda.get_device_name(0)
+    except Exception:
+        pass
     metrics: Dict[str, object] = {
-        "device": "NVIDIA GeForce RTX 5060 Ti",
+        "device": detected_device,
         "base_model": args.base_model,
         "adapted_model": args.adapted_model,
         "seed": args.seed,

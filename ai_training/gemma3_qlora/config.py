@@ -17,6 +17,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, Tuple
 
+from ..paths import resolve_base_model_path
+
 #: Gemma tokenizer id of ``<unused0>``; boxing id ``i`` -> Gemma id ``i + 6``.
 GEMMA_UNUSED_BASE = 6
 
@@ -28,7 +30,7 @@ GEMMA_RED_ACT_TOKEN_IDS: Tuple[int, ...] = tuple(range(GEMMA_UNUSED_BASE, GEMMA_
 
 #: The model that is fine-tuned. It is a *pretrained* (not instruction-tuned)
 #: checkpoint, so no chat template is involved.
-MODEL_PATH = r"C:\models\gemma-3-1b-pt"
+MODEL_PATH = resolve_base_model_path()
 
 #: All LoRA target projections (attention + MLP).
 LORA_TARGET_MODULES: Tuple[str, ...] = (

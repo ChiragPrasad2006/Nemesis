@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Deque, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ..gemma3_qlora.config import GEMMA_RED_ACT_TOKEN_IDS, GEMMA_UNUSED_BASE
-from ..paths import ensure_boxing_sim_on_path
+from ..paths import ensure_boxing_sim_on_path, gguf_dir, gguf_search_dirs
 
 ensure_boxing_sim_on_path()
 
@@ -59,6 +59,7 @@ from boxing_sim.vocab import (  # noqa: E402
 
 from .llama_ctypes import (  # noqa: E402
     LLAMA_ATTENTION_TYPE_CAUSAL,
+    LLAMA_FLASH_ATTN_TYPE_AUTO,
     LLAMA_FLASH_ATTN_TYPE_DISABLED,
     LLAMA_FLASH_ATTN_TYPE_ENABLED,
     LLAMA_FTYPE_NAMES,
@@ -67,8 +68,8 @@ from .llama_ctypes import (  # noqa: E402
     get_library,
 )
 
-#: Where the quantised artefacts live (kept off ``C:`` - ~0.7-1.2 GB each).
-GGUF_ROOT = Path(r"D:\MLops\nemesis_exports\gguf")
+#: Preferred directory holding quantised GGUF artefacts.
+GGUF_ROOT = gguf_dir()
 Q4_PATH = GGUF_ROOT / "nemesis_gemma3_1b_q4_k_m.gguf"
 Q8_PATH = GGUF_ROOT / "nemesis_gemma3_1b_q8_0.gguf"
 
@@ -106,11 +107,19 @@ def gated_action_ids() -> Tuple[int, ...]:
 
 
 def available_models() -> Dict[str, Path]:
-    """The quantised artefacts that exist on disk."""
+    """The quantised artefacts that exist on disk across portable search paths."""
     found: Dict[str, Path] = {}
-    for name, path in (("Q4_K_M", Q4_PATH), ("Q8_0", Q8_PATH)):
-        if Path(path).exists():
-            found[name] = Path(path)
+    filenames = (
+        ("Q4_K_M", "nemesis_gemma3_1b_q4_k_m.gguf"),
+        ("Q8_0", "nemesis_gemma3_1b_q8_0.gguf"),
+    )
+    for directory in gguf_search_dirs():
+        for name, filename in filenames:
+            if name in found:
+                continue
+            candidate = Path(directory) / filename
+            if candidate.exists():
+                found[name] = candidate
     return found
 
 
@@ -186,10 +195,18 @@ class _SharedModel:
 
     def __init__(self, path: Path, n_gpu_layers: int, lib_dir: Optional[str] = None):
         self.lib = get_library(lib_dir)
+        defaults = self.lib.check_defaults()
+        devs = list(defaults.get("devices") or [])
+        self.devices = devs
+        self.has_cuda = any("CUDA" in d.upper() for d in devs)
+        self.has_gpu_backend = bool(defaults.get("gpu_offload_supported")) and any(
+            not d.upper().startswith("CPU") and not d.startswith("dev") for d in devs
+        )
+        effective_layers = n_gpu_layers if self.has_gpu_backend else 0
         self.path = str(path)
         t0 = time.time()
         params = self.lib.lib.llama_model_default_params()
-        params.n_gpu_layers = n_gpu_layers
+        params.n_gpu_layers = effective_layers
         params.main_gpu = 0
         params.split_mode = LLAMA_SPLIT_MODE_NONE
         self.model = self.lib.lib.llama_model_load_from_file(
@@ -202,7 +219,7 @@ class _SharedModel:
         self.n_vocab = int(self.lib.lib.llama_vocab_n_tokens(self.vocab))
         self.ftype = int(self.lib.lib.llama_model_ftype(self.model))
         self.desc = self.lib.model_desc(self.model)
-        self.n_gpu_layers = n_gpu_layers
+        self.n_gpu_layers = effective_layers
         self.references = 0
 
     @classmethod
@@ -288,6 +305,9 @@ class Gemma3GGUFEngine:
         self.verbose = verbose
 
         self._shared = _SharedModel.get(self.model_path, self.n_gpu_layers, lib_dir)
+        self.n_gpu_layers = self._shared.n_gpu_layers
+        if not self._shared.has_gpu_backend and n_threads == 4:
+            self.n_threads = max(4, min(8, os.cpu_count() or 4))
         self.lib = self._shared.lib
         self._ctx = self._make_context()
         self._session = _Session()
@@ -314,10 +334,13 @@ class Gemma3GGUFEngine:
         params.n_threads = self.n_threads
         params.n_threads_batch = self.n_threads
         params.attention_type = LLAMA_ATTENTION_TYPE_CAUSAL
-        params.flash_attn_type = (
-            LLAMA_FLASH_ATTN_TYPE_ENABLED if self.flash_attn else LLAMA_FLASH_ATTN_TYPE_DISABLED
-        )
-        params.offload_kqv = True
+        if not self.flash_attn:
+            params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED
+        elif self._shared.has_cuda:
+            params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED
+        else:
+            params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO
+        params.offload_kqv = bool(self._shared.has_gpu_backend)
         params.no_perf = True
         ctx = lib.llama_init_from_model(self._shared.model, params)
         if not ctx:
@@ -388,6 +411,8 @@ class Gemma3GGUFEngine:
             "n_gpu_layers": self.n_gpu_layers,
             "flash_attn": self.flash_attn,
             "gpu_offload_supported": self.lib.check_defaults()["gpu_offload_supported"],
+            "gpu_offload_active": self._shared.has_gpu_backend,
+            "devices": list(self._shared.devices),
             "backend": "llama.dll (ctypes)",
             "warm": self._warm,
             "ctx_len": session.position,

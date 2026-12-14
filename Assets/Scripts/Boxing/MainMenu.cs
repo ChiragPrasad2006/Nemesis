@@ -44,7 +44,7 @@ namespace Nemesis.Boxing
             {
                 using (var client = new TcpClient())
                 {
-                    var connect = client.ConnectAsync("127.0.0.1", 5055);
+                    var connect = client.ConnectAsync(NemesisLaunchConfig.Host, NemesisLaunchConfig.Port);
                     if (!connect.Wait(350)) return "AI server: offline";
                     using (NetworkStream stream = client.GetStream())
                     {
@@ -104,14 +104,18 @@ namespace Nemesis.Boxing
             for (int i = 0; i < Styles.Length; i++)
                 if (Choice(new Rect(3 + i * 125, 286, 119, 47), Styles[i].Replace("STYLE_", ""), MenuSettings.RedStyle == Styles[i]))
                     MenuSettings.RedStyle = Styles[i];
-            GUI.Label(new Rect(0, 360, 400, 24), "CAMERA", _label);
-            if (Choice(new Rect(3, 393, 244, 47), "FIRST PERSON", MenuSettings.Fpp)) MenuSettings.Fpp = true;
-            if (Choice(new Rect(253, 393, 244, 47), "THIRD PERSON", !MenuSettings.Fpp)) MenuSettings.Fpp = false;
-            if (Choice(new Rect(3, 501, 368, 64), "PLAY", true))
+            GUI.Label(new Rect(0, 355, 400, 24), "CAMERA", _label);
+            if (Choice(new Rect(3, 384, 244, 44), "FIRST PERSON", MenuSettings.Fpp)) MenuSettings.Fpp = true;
+            if (Choice(new Rect(253, 384, 244, 44), "THIRD PERSON", !MenuSettings.Fpp)) MenuSettings.Fpp = false;
+            GUI.Label(new Rect(0, 442, 400, 24), "DISPLAY   [F11]", _label);
+            bool isFs = MenuSettings.IsDisplayOverriddenByCli() ? Screen.fullScreen : MenuSettings.Fullscreen;
+            if (Choice(new Rect(3, 471, 244, 44), "FULLSCREEN", isFs)) MenuSettings.Fullscreen = true;
+            if (Choice(new Rect(253, 471, 244, 44), "WINDOWED", !isFs)) MenuSettings.Fullscreen = false;
+            if (Choice(new Rect(3, 539, 368, 60), "PLAY", true))
                 SceneManager.LoadScene("Phase6_NemesisArena");
-            if (Choice(new Rect(377, 501, 120, 64), "QUIT", false)) Application.Quit();
-            Fill(new Rect(4, 602, 8, 8), _serverStatus.EndsWith("ready") ? new Color(.32f,.92f,.67f) : Gold);
-            GUI.Label(new Rect(22, 593, 470, 26), _serverStatus + "     /     GEMMA 3  1B", _label);
+            if (Choice(new Rect(377, 539, 120, 60), "QUIT", false)) Application.Quit();
+            Fill(new Rect(4, 626, 8, 8), _serverStatus.EndsWith("ready") ? new Color(.32f,.92f,.67f) : Gold);
+            GUI.Label(new Rect(22, 617, 470, 26), _serverStatus + "     /     GEMMA 3  1B", _label);
             GUI.matrix = saved;
         }
     }

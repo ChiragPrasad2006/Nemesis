@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import sys
 from ctypes import (
     POINTER,
     Structure,
@@ -36,6 +37,8 @@ from ctypes import (
 )
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
+
+from ..paths import REPO_ROOT, runtime_dir, user_data_root
 
 # --- enums used below ------------------------------------------------------
 LLAMA_FLASH_ATTN_TYPE_AUTO = -1
@@ -153,13 +156,26 @@ def _find_library_dir() -> Path:
     candidates: List[Path] = []
     if env:
         candidates.append(Path(env))
+    candidates.extend([
+        runtime_dir() / "llama.cpp",
+        REPO_ROOT / "runtime" / "llama.cpp",
+        REPO_ROOT / "llama.cpp",
+        user_data_root() / "runtime" / "llama.cpp",
+    ])
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        candidates.extend([
+            exe_dir / "runtime" / "llama.cpp",
+            exe_dir / "llama.cpp",
+        ])
     candidates.extend(Path(p) for p in DEFAULT_SEARCH_DIRS)
     for candidate in candidates:
         if (candidate / "llama.dll").exists():
             return candidate
     raise FileNotFoundError(
-        "llama.dll not found. Set NEMESIS_LLAMA_DIR or install the prebuilt "
-        f"Windows CUDA binaries (searched: {[str(c) for c in candidates]})"
+        "llama.dll not found. Run NemesisSetup.exe (or scripts/download_model.py --llama) "
+        "to download the llama.cpp b13075 runtime, or set NEMESIS_LLAMA_DIR "
+        f"(searched: {[str(c) for c in candidates]})"
     )
 
 
@@ -216,9 +232,11 @@ class LlamaLibrary:
             return []
         lib.ggml_backend_dev_get.argtypes = [c_size_t]
         lib.ggml_backend_dev_get.restype = c_void_p
-        name_fn = getattr(lib, "ggml_backend_dev_name", None) or getattr(
-            ctypes.CDLL(str(self.lib_dir / "ggml-base.dll")), "ggml_backend_dev_name", None
-        )
+        name_fn = getattr(lib, "ggml_backend_dev_name", None)
+        if name_fn is None and (self.lib_dir / "ggml-base.dll").exists():
+            name_fn = getattr(
+                ctypes.CDLL(str(self.lib_dir / "ggml-base.dll")), "ggml_backend_dev_name", None
+            )
         names: List[str] = []
         for index in range(count):
             device = lib.ggml_backend_dev_get(index)

@@ -374,6 +374,71 @@ def _cell_of(meta: Dict[str, object]) -> Optional[int]:
     return BLUE_ARCHETYPES.index(archetype) * len(RED_STYLES) + RED_STYLES.index(style)
 
 
+def generate_core_replay(
+    count: int,
+    seed: int = 1234,
+    cache_path: Optional[Path] = None,
+    verbose: bool = True,
+) -> List[Dict[str, object]]:
+    """Synthesize stratified core replay windows using ``boxing_sim`` directly.
+
+    Used automatically on machines that do not carry the 2 GB ``train_gemma.jsonl``
+    training split so Phase 5 post-battle adaptation works out of the box.
+    """
+    from boxing_sim.dataset import bout_samples
+    from boxing_sim.sim import Bout
+
+    cache = cache_path or (ADAPTED_ROOT / f"core_replay_cache_{count}_{seed}.jsonl")
+    if cache.exists():
+        cached_rows: List[Dict[str, object]] = []
+        with cache.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if line:
+                    cached_rows.append(json.loads(line))
+        if len(cached_rows) >= count:
+            return cached_rows[:count]
+
+    per_cell, remainder = divmod(count, NUM_CELLS)
+    quota = [per_cell + (1 if cell < remainder else 0) for cell in range(NUM_CELLS)]
+    picked: Dict[int, List[Dict[str, object]]] = {cell: [] for cell in range(NUM_CELLS)}
+
+    t0 = time.time()
+    bout_idx = 0
+    for cell in range(NUM_CELLS):
+        archetype = BLUE_ARCHETYPES[cell // len(RED_STYLES)]
+        style = RED_STYLES[cell % len(RED_STYLES)]
+        need = quota[cell]
+        attempts = 0
+        while len(picked[cell]) < need and attempts < 25:
+            result = Bout(bout_idx, archetype, style, seed * 1000003 + bout_idx).run()
+            bout_idx += 1
+            attempts += 1
+            for sample in bout_samples(result):
+                picked[cell].append(sample)
+                if len(picked[cell]) >= need:
+                    break
+
+    windows: List[Dict[str, object]] = []
+    for cell in range(NUM_CELLS):
+        windows.extend(picked[cell])
+    rng = random.Random(seed)
+    rng.shuffle(windows)
+
+    try:
+        write_jsonl(windows, cache)
+    except OSError:
+        pass
+    if verbose:
+        print(
+            f"  [core replay] synthesized {len(windows):,} windows over "
+            f"{sum(1 for c in range(NUM_CELLS) if picked[c])}/{NUM_CELLS} cells "
+            f"({time.time() - t0:.1f}s)",
+            flush=True,
+        )
+    return windows
+
+
 def sample_core_replay(
     source: Path,
     count: int,
@@ -383,12 +448,14 @@ def sample_core_replay(
     """Stratified core-replay windows covering all 40 archetype x style cells.
 
     ``train_gemma.jsonl`` is ~2 GB, so it is streamed once and the windows are
-    picked per cell with a deterministic RNG. Every cell contributes
-    ``count // 40`` windows (the remainder goes to the first cells), so the
-    replay set always spans the whole training distribution.
+    picked per cell with a deterministic RNG. If the default split file is not
+    present (e.g. on a player's fresh clone), falls back to synthesizing the
+    stratified core windows from ``boxing_sim``.
     """
     source = Path(source)
     if not source.exists():
+        if source.resolve() == (DATA_DIR / "train_gemma.jsonl").resolve():
+            return generate_core_replay(count, seed=seed, verbose=verbose)
         raise FileNotFoundError(f"missing dataset split: {source}")
 
     per_cell, remainder = divmod(count, NUM_CELLS)

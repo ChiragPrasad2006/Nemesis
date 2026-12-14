@@ -31,9 +31,9 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from ..gemma3_qlora.config import GEMMA_UNUSED_TOKEN_IDS
-from ..paths import DATA_DIR, RESULTS_DIR
+from ..paths import DATA_DIR, LEGACY_EXPORTS_ROOT, REPO_ROOT, RESULTS_DIR, models_root, runtime_dir, user_data_root
 
-EXPORT_ROOT = Path(r"D:\MLops\nemesis_exports")
+EXPORT_ROOT = models_root()
 MERGED_DIR = EXPORT_ROOT / "gemma3_1b_merged_bf16"
 F16_GGUF = EXPORT_ROOT / "nemesis_gemma3_1b_f16.gguf"
 GGUF_DIR = EXPORT_ROOT / "gguf"
@@ -46,6 +46,9 @@ QUANTS: Tuple[Tuple[str, str], ...] = (
 
 #: Candidate llama.cpp binary directories (``llama-quantize.exe`` lives there).
 LLAMA_DIRS: Tuple[str, ...] = (
+    str(runtime_dir() / "llama.cpp"),
+    str(REPO_ROOT / "runtime" / "llama.cpp"),
+    str(user_data_root() / "runtime" / "llama.cpp"),
     r"D:\llama.cpp",
     r"C:\llama.cpp",
     r"D:\MLops\llama.cpp",
@@ -53,8 +56,12 @@ LLAMA_DIRS: Tuple[str, ...] = (
 
 #: The conversion script matches the installed ``gguf`` python package version.
 CONVERT_DIRS: Tuple[str, ...] = (
-    r"D:\MLops\nemesis_exports\llama_cpp_convert",
-    r"D:\MLops\nemesis_exports\llama_cpp",
+    str(runtime_dir() / "llama_cpp_convert"),
+    str(REPO_ROOT / "runtime" / "llama_cpp_convert"),
+    str(user_data_root() / "runtime" / "llama_cpp_convert"),
+    str(EXPORT_ROOT / "llama_cpp_convert"),
+    str(LEGACY_EXPORTS_ROOT / "llama_cpp_convert"),
+    str(LEGACY_EXPORTS_ROOT / "llama_cpp"),
 )
 
 
@@ -106,9 +113,12 @@ def find_quantize_binary(explicit: Optional[str] = None) -> Path:
             binary = candidate / name
             if binary.exists():
                 return binary
+    which_bin = shutil.which("llama-quantize")
+    if which_bin:
+        return Path(which_bin)
     raise FileNotFoundError(
-        "llama-quantize not found. Install the prebuilt llama.cpp Windows CUDA "
-        f"binaries or set NEMESIS_LLAMA_DIR. Searched: {[str(c) for c in candidates]}"
+        "llama-quantize not found. Run NemesisSetup.exe (or scripts/download_model.py --llama) "
+        f"or set NEMESIS_LLAMA_DIR. Searched: {[str(c) for c in candidates]}"
     )
 
 
@@ -231,9 +241,9 @@ def main() -> None:
         report["f16_deleted"] = False
 
     report["gguf_dir"] = str(out_dir)
+    anchor = out_dir.resolve().anchor or str(out_dir.resolve())
     report["disk_free_gb"] = {
-        "C:": round(shutil.disk_usage("C:/").free / (1024 ** 3), 1),
-        "D:": round(shutil.disk_usage("D:/").free / (1024 ** 3), 1),
+        anchor: round(shutil.disk_usage(out_dir).free / (1024 ** 3), 1),
     }
     out = Path(args.results)
     out.parent.mkdir(parents=True, exist_ok=True)

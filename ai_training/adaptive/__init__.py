@@ -14,8 +14,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ..paths import adapted_dir
+
 #: Root of every Phase 5 artefact (adapters, merged BF16, GGUFs, replay mix).
-ADAPTED_ROOT = Path(r"D:\MLops\nemesis_exports\adapted")
+ADAPTED_ROOT = adapted_dir()
 
 #: The mixed replay dataset (75% core + 25% corrected player windows).
 REPLAY_MIX_PATH = ADAPTED_ROOT / "replay_mix.jsonl"

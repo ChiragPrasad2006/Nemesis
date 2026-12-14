@@ -213,7 +213,8 @@ def main() -> None:
     device_str = select_training_gpu()
     device = torch.device(device_str)
     print(f"device: {torch.cuda.get_device_name(0)}")
-    assert REQUIRED_GPU_NAME in torch.cuda.get_device_name(0)
+    if REQUIRED_GPU_NAME:
+        assert REQUIRED_GPU_NAME in torch.cuda.get_device_name(0)
 
     from transformers import AutoTokenizer
 

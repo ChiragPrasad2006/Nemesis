@@ -125,7 +125,7 @@ namespace Nemesis.Boxing
             // Bottom-right: compact style/controls bar (cheat-sheet toggles via H).
             RectTransform keysBar = Panel(root, "KeysBar", new Vector2(1, 0), new Vector2(-20, 18), new Vector2(440, 52));
             _styleText = Label(keysBar, "Style", "RED STYLE: ADAPTIVE (F1-F4)", 14, TextAnchor.UpperRight, new Vector2(12, -6), new Vector2(416, 20), Color.white);
-            _controlsHintText = Label(keysBar, "Hint", "[H] Controls   [V] Cam   [Esc] Pause", 12, TextAnchor.UpperRight, new Vector2(12, -28), new Vector2(416, 18), new Color(0.78f, 0.84f, 0.94f));
+            _controlsHintText = Label(keysBar, "Hint", "[H] Controls   [V] Cam   [F11] Fullscreen   [Esc] Pause", 12, TextAnchor.UpperRight, new Vector2(12, -28), new Vector2(416, 18), new Color(0.78f, 0.84f, 0.94f));
 
             // Collapsible cheat sheet (above bottom-right bar, hidden by default in FPP).
             RectTransform cheatPanel = Panel(root, "CheatPanel", new Vector2(1, 0), new Vector2(-20, 78), new Vector2(480, 118));
@@ -133,7 +133,7 @@ namespace Nemesis.Boxing
                 "W/S in-out  A/D circle  Shift+S dash  Q/E pivot\n" +
                 "LMB aim / hold for power  RMB guard  1 hookL  2 hookR  3 uppercut  4 body\n" +
                 "Space + A/D slip, S dash, Ctrl duck   F feint\n" +
-                "F1-F4 style  F9 adapt  V camera  H toggle help  R restart",
+                "F1-F4 style  F9 adapt  V camera  F11 fullscreen  H toggle help  R restart",
                 13, TextAnchor.MiddleRight, new Vector2(12, -8), new Vector2(456, 102),
                 new Color(0.88f, 0.91f, 0.97f));
             _cheatSheetGo = cheatPanel.gameObject;

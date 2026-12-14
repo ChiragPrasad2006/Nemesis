@@ -118,9 +118,20 @@ namespace Nemesis.Boxing
             record.turns.AddRange(_turns);
 
             string folder = Path.Combine(ProjectRoot(), LogFolder);
-            Directory.CreateDirectory(folder);
             string path = Path.Combine(folder, _boutId + ".json");
-            File.WriteAllText(path, JsonUtility.ToJson(record, true));
+            string payload = JsonUtility.ToJson(record, true);
+            try
+            {
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(path, payload);
+            }
+            catch (Exception)
+            {
+                folder = Path.Combine(Application.persistentDataPath, LogFolder);
+                Directory.CreateDirectory(folder);
+                path = Path.Combine(folder, _boutId + ".json");
+                File.WriteAllText(path, payload);
+            }
             Debug.Log("[BoutRecorder] wrote " + path + " (" + _turns.Count + " turns)");
             return path;
         }
