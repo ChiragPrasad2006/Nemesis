@@ -12,7 +12,7 @@ from ai_training.adaptive.relabel_bout import (
 )
 from ai_training.export.merge_gemma3 import load_windows
 from ai_training.export.patch_converter import MARKER, patch_file
-from ai_training.setup_runtime import detect_hardware
+from ai_training.setup_runtime import _venv_has_adapt_packages, detect_hardware
 
 
 def test_detect_hardware_returns_valid_profile():
@@ -93,3 +93,19 @@ def test_csharp_launch_config_wired_for_portable_ports():
     assert "KeyCode.F11" in display_ctrl
     assert "FULLSCREEN" in main_menu
     assert "resizableWindow: 1" in project_settings
+
+
+def test_venv_has_adapt_packages_handles_missing_and_timeout(tmp_path, monkeypatch):
+    import subprocess
+
+    assert _venv_has_adapt_packages(tmp_path / "missing_python.exe") is False
+
+    fake_py = tmp_path / "python.exe"
+    fake_py.write_text("", encoding="utf-8")
+
+    def _raise_timeout(*_args, **_kwargs):
+        raise subprocess.TimeoutExpired(cmd="python", timeout=60)
+
+    monkeypatch.setattr(subprocess, "run", _raise_timeout)
+    assert _venv_has_adapt_packages(fake_py) is False
+

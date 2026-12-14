@@ -415,14 +415,18 @@ def _verify_llama_loads(lib_dir: Path) -> bool:
             return True
         except Exception:
             return False
-    res = subprocess.run(
-        [sys.executable, "-c", code, str(lib_dir)],
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=30,
-    )
-    return res.returncode == 0
+    try:
+        res = subprocess.run(
+            [sys.executable, "-c", code, str(lib_dir)],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=60,
+            check=False,
+        )
+        return res.returncode == 0
+    except (subprocess.TimeoutExpired, OSError):
+        return False
 
 
 def ensure_llama_runtime(
@@ -584,18 +588,26 @@ def _ensure_uv(log: ProgressFn = _default_log) -> Path:
 def _venv_has_adapt_packages(py_exe: Path) -> bool:
     if not py_exe.exists():
         return False
+    # Check module availability via importlib.util.find_spec instead of eagerly
+    # importing torch/transformers/CUDA DLLs on every launch (which can exceed 30s
+    # under cold Windows disk cache or antivirus scanning).
     probe = (
-        "import torch, transformers, peft, accelerate, safetensors, gguf, huggingface_hub, numpy; "
-        "print('OK')"
+        "import importlib.util as u; "
+        "mods = ('torch', 'transformers', 'peft', 'accelerate', 'safetensors', 'gguf', 'huggingface_hub', 'numpy'); "
+        "missing = [m for m in mods if u.find_spec(m) is None]; "
+        "print('OK' if not missing else 'MISSING:' + ','.join(missing))"
     )
-    res = subprocess.run(
-        [str(py_exe), "-c", probe],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
-    return res.returncode == 0 and "OK" in res.stdout
+    try:
+        res = subprocess.run(
+            [str(py_exe), "-c", probe],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        return res.returncode == 0 and "OK" in res.stdout
+    except (subprocess.TimeoutExpired, OSError):
+        return False
 
 
 def find_existing_venv_python() -> Optional[Path]:
