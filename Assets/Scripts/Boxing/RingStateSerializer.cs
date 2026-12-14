@@ -13,7 +13,7 @@ namespace Nemesis.Boxing
         public const float MidRange = 2.6f;    // D_MID   : 1.5 < d <= 2.6, D_FAR > 2.6
         public const float RopeBand = 1.0f;    // R_*_ROPE: within 1.0 m of one wall
         public const float CornerBand = 1.2f;  // R_*_CORNER: within 1.2 m of two walls
-        public const float BodyClamp = 3.85f;  // RING_HALF - 0.15
+        public const float BodyClamp = RingGeometry.Clamp;
 
         // --- Clock (sim.py) ---------------------------------------------------
         public const float Cadence = 0.45f;      // one decision tick

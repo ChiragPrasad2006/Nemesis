@@ -321,6 +321,10 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 89732915}
+  - component: {fileID: 89732916}
+  - component: {fileID: 89732917}
+  - component: {fileID: 89732918}
+  - component: {fileID: 89732919}
   m_Layer: 0
   m_Name: BoxingRing
   m_TagString: Untagged
@@ -344,6 +348,90 @@ Transform:
   - {fileID: 1676046275}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &89732916
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 89732914}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.2, y: 2.4, z: 8.5}
+  m_Center: {x: -4.15, y: 1, z: 0}
+--- !u!65 &89732917
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 89732914}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 8.5, y: 2.4, z: 0.2}
+  m_Center: {x: 0, y: 1, z: -4.15}
+--- !u!65 &89732918
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 89732914}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.2, y: 2.4, z: 8.5}
+  m_Center: {x: 4.15, y: 1, z: 0}
+--- !u!65 &89732919
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 89732914}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 8.5, y: 2.4, z: 0.2}
+  m_Center: {x: 0, y: 1, z: 4.15}
 --- !u!1 &111683212
 GameObject:
   m_ObjectHideFlags: 0
@@ -652,7 +740,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Nemesis.Boxing.BoxerController
   tagName: red
-  startPosition: {x: 0.9, y: 0}
+  startPosition: {x: 1.2, y: 0}
   visualsBehaviour: {fileID: 185913924}
   opponent: {fileID: 813744567}
 --- !u!114 &185913924
@@ -684,7 +772,7 @@ Transform:
   m_GameObject: {fileID: 185913922}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0.7071068, z: -0, w: 0.7071068}
-  m_LocalPosition: {x: 0.9, y: 0, z: 0}
+  m_LocalPosition: {x: 1.2, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -718,7 +806,7 @@ Transform:
   m_GameObject: {fileID: 211206833}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -3.82, y: 0.78, z: -3.82}
+  m_LocalPosition: {x: -4.25, y: 0.78, z: -4.25}
   m_LocalScale: {x: 0.24, y: 0.68, z: 0.24}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -2298,7 +2386,7 @@ Transform:
   m_GameObject: {fileID: 813744565}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0.7071068, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: -0.9, y: 0, z: 0}
+  m_LocalPosition: {x: -1.2, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -2318,7 +2406,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Nemesis.Boxing.BoxerController
   tagName: blue
-  startPosition: {x: -0.9, y: 0}
+  startPosition: {x: -1.2, y: 0}
   visualsBehaviour: {fileID: 813744569}
   opponent: {fileID: 185913925}
 --- !u!114 &813744569
@@ -2526,7 +2614,7 @@ Transform:
   m_GameObject: {fileID: 873970227}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 3.82, y: 0.78, z: -3.82}
+  m_LocalPosition: {x: 4.25, y: 0.78, z: -4.25}
   m_LocalScale: {x: 0.24, y: 0.68, z: 0.24}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -4069,7 +4157,7 @@ Transform:
   m_GameObject: {fileID: 1372741698}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -3.82, y: 0.78, z: 3.82}
+  m_LocalPosition: {x: -4.25, y: 0.78, z: 4.25}
   m_LocalScale: {x: 0.24, y: 0.68, z: 0.24}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -4565,11 +4653,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: b739f3763b0e86b4d8890fbf1b754c0e, type: 3}
       propertyPath: m_LocalScale.x
-      value: 347.95618
+      value: 430.93008
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: b739f3763b0e86b4d8890fbf1b754c0e, type: 3}
       propertyPath: m_LocalScale.y
-      value: 411.51654
+      value: 417.27863
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: b739f3763b0e86b4d8890fbf1b754c0e, type: 3}
       propertyPath: m_LocalScale.z
@@ -4577,7 +4665,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: b739f3763b0e86b4d8890fbf1b754c0e, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0.021574743
+      value: 0.028068913
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: b739f3763b0e86b4d8890fbf1b754c0e, type: 3}
       propertyPath: m_LocalPosition.y
@@ -4585,7 +4673,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: b739f3763b0e86b4d8890fbf1b754c0e, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 0.0033939187
+      value: 0.015009476
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: b739f3763b0e86b4d8890fbf1b754c0e, type: 3}
       propertyPath: m_LocalRotation.w
@@ -4905,7 +4993,7 @@ Transform:
   m_GameObject: {fileID: 1906162814}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 3.82, y: 0.78, z: 3.82}
+  m_LocalPosition: {x: 4.25, y: 0.78, z: 4.25}
   m_LocalScale: {x: 0.24, y: 0.68, z: 0.24}
   m_ConstrainProportionsScale: 0
   m_Children: []

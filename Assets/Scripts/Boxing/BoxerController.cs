@@ -38,7 +38,8 @@ namespace Nemesis.Boxing
 
         public void QueueStep(Vector2 origin, float duration, string action)
         {
-            step = State.pos - origin;
+            origin = RingGeometry.ClampPoint(origin);
+            step = RingGeometry.ClampPoint(State.pos) - origin;
             State.pos = origin;
             stepTime = 0f;
             stepDuration = duration;
@@ -62,16 +63,13 @@ namespace Nemesis.Boxing
                 stepTime = Mathf.Min(stepDuration, stepTime + dt);
                 motion += step * (Mathf.SmoothStep(0, 1, stepTime / stepDuration) - from);
             }
-            motion.x *= RopeEase(State.pos.x, motion.x);
-            motion.y *= RopeEase(State.pos.y, motion.y);
-            State.pos = RingGeometry.ClampPoint(State.pos + motion);
+            Vector2 previous = State.pos;
+            State.pos = RingGeometry.ClampPoint(previous + motion);
+            motion = State.pos - previous;
             if (Visuals is AnimatedBoxerVisuals rig)
                 rig.SetLocomotion(new Vector2(Vector2.Dot(motion, right), Vector2.Dot(motion, forward))
                     / Mathf.Max(0.001f, dt * (tagName == "blue" ? 1.65f : 0.95f)));
         }
-
-        private static float RopeEase(float position, float delta) =>
-            Mathf.Clamp01((RingGeometry.Clamp - Mathf.Sign(delta) * position) / 0.20f);
 
         private void LateUpdate()
         {

@@ -98,11 +98,16 @@ namespace Nemesis.Boxing
             if (deltaTime <= 0f) return;
             if (_renderers == null || _block == null) CacheReferences();
 
-            Vector3 target = new Vector3(state.pos.x, floorY, state.pos.y);
-            Vector3 forwardOffset = transform.forward * _lungeOffset;
-            transform.position = Vector3.Lerp(
-                transform.position,
-                target + forwardOffset,
+            Vector3 offset = transform.forward * _lungeOffset;
+            Vector2 target = RingGeometry.ClampPoint(state.pos + new Vector2(offset.x, offset.z));
+            // The visual root is transform-driven. Sweep a torso-sized sphere from
+            // inside the ring so the solid walls also constrain animation lunges.
+            Vector3 radial = new Vector3(target.x, 0f, target.y);
+            if (Physics.SphereCast(Vector3.up * (floorY + 1f), RingGeometry.BoxerRadius,
+                    radial, out RaycastHit wall, radial.magnitude, Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore))
+                radial = radial.normalized * wall.distance;
+            transform.position = Vector3.Lerp(transform.position, radial + Vector3.up * floorY,
                 1f - Mathf.Exp(-moveSharpness * deltaTime));
 
             if (leftToe != null && rightToe != null && !state.IsDown)
@@ -236,8 +241,19 @@ namespace Nemesis.Boxing
             _telegraph = 0f;
             _lungeOffset = 0f;
             _locomotion = Vector2.zero;
-            CrossFadeAll("Idle", 0.10f);
+            recoiling = false;
+            _lastState = "Idle";
+            ResetAnimator(bodyAnimator);
+            ResetAnimator(fppAnimator);
             ApplyTint();
+        }
+
+        private static void ResetAnimator(Animator animator)
+        {
+            if (animator == null || !animator.isActiveAndEnabled) return;
+            animator.SetFloat("LocomotionX", 0f);
+            animator.SetFloat("LocomotionY", 0f);
+            animator.Play("Idle", 0, 0f);
         }
 
         private void CrossFadeAll(string stateName, float fadeSeconds)

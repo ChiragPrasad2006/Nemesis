@@ -91,10 +91,9 @@ namespace Nemesis.Boxing
                     break;
             }
 
-            boxer.pos = new Vector2(
-                Mathf.Clamp(boxer.pos.x + vx, -RingGeometry.Clamp, RingGeometry.Clamp),
-                Mathf.Clamp(boxer.pos.y + vz, -RingGeometry.Clamp, RingGeometry.Clamp));
-            boxer.lastVel = new Vector2(vx, vz);
+            Vector2 previous = boxer.pos;
+            boxer.pos = RingGeometry.ClampPoint(previous + new Vector2(vx, vz));
+            boxer.lastVel = boxer.pos - previous;
         }
 
         private static StrikeEffect StrikeEffectFor(
@@ -405,6 +404,8 @@ namespace Nemesis.Boxing
             blue.stamina = Clamp(blue.stamina);
             red.stamina = Clamp(red.stamina);
 
+            blue.pos = RingGeometry.ClampPoint(blue.pos);
+            red.pos = RingGeometry.ClampPoint(red.pos);
             ev.resolvedBlue = bAct;
             ev.resolvedRed = rAct;
             if (input != null) input.ClearCombatFlags();

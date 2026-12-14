@@ -104,6 +104,7 @@ public static class Phase6SceneBuilder
                     Object.DestroyImmediate(probe);
                 }
 
+                AlignRopes(ring.transform);
                 foreach (var r in renderers)
                 {
                     var mats = r.sharedMaterials;
@@ -129,14 +130,14 @@ public static class Phase6SceneBuilder
             "PlayerBodybuilder",
             Phase6AnimationBuilder.BlueModelPath,
             Phase6AnimationBuilder.BlueController,
-            new Vector3(-0.9f, 0f, 0f),
+            new Vector3(-1.2f, 0f, 0f),
             "blue",
             1.84f);
         GameObject redRoot = SpawnRiggedFighter(
             "AIFighterRealSteel",
             Phase6AnimationBuilder.RedModelPath,
             Phase6AnimationBuilder.RedController,
-            new Vector3(0.9f, 0f, 0f),
+            new Vector3(1.2f, 0f, 0f),
             "red",
             1.84f);
 
@@ -283,15 +284,44 @@ public static class Phase6SceneBuilder
         Object.DestroyImmediate(tex);
     }
 
+    private static void AlignRopes(Transform ring)
+    {
+        // Inside faces of boxing.fbx's four long rope spans at the 8.6 m
+        // footprint above. The apron and posts make renderer bounds unreliable.
+        const float left = -3.271278f, right = 3.269099f;
+        const float back = -4.005483f, front = 3.982666f;
+        const float half = RingGeometry.InnerRopeHalfExtent;
+        float sx = 2f * half / (right - left);
+        float sz = 2f * half / (front - back);
+        Vector3 p = ring.localPosition;
+        ring.localPosition = new Vector3((p.x - (left + right) * .5f) * sx,
+            p.y, (p.z - (back + front) * .5f) * sz);
+        // The FBX is rotated -90 degrees about X, so local Y maps to world Z.
+        ring.localScale = Vector3.Scale(ring.localScale, new Vector3(sx, sz, 1f));
+
+        const float thickness = .2f;
+        const float span = (half + thickness) * 2f;
+        foreach (int sign in new[] { -1, 1 })
+        {
+            float edge = sign * (half + thickness * .5f);
+            var xWall = ring.parent.gameObject.AddComponent<BoxCollider>();
+            xWall.center = new Vector3(edge, 1f, 0f);
+            xWall.size = new Vector3(thickness, 2.4f, span);
+            var zWall = ring.parent.gameObject.AddComponent<BoxCollider>();
+            zWall.center = new Vector3(0f, 1f, edge);
+            zWall.size = new Vector3(span, 2.4f, thickness);
+        }
+    }
+
     private static void BuildCornerPads(Material blueMat, Material redMat, Material neutralMat)
     {
         var root = new GameObject("CornerPads");
         Vector3[] positions =
         {
-            new Vector3(-3.82f, 0.78f, -3.82f),
-            new Vector3( 3.82f, 0.78f,  3.82f),
-            new Vector3(-3.82f, 0.78f,  3.82f),
-            new Vector3( 3.82f, 0.78f, -3.82f),
+            new Vector3(-4.25f, 0.78f, -4.25f),
+            new Vector3( 4.25f, 0.78f,  4.25f),
+            new Vector3(-4.25f, 0.78f,  4.25f),
+            new Vector3( 4.25f, 0.78f, -4.25f),
         };
         Material[] mats = { blueMat, redMat, neutralMat, neutralMat };
         string[] names = { "BlueCornerPad", "RedCornerPad", "NeutralCornerPad_A", "NeutralCornerPad_B" };

@@ -1,5 +1,5 @@
-// Exact mirror of boxing_sim/boxing_sim/geometry.py on the 8.0 m x 8.0 m floor.
-using System;
+// Simulator observation bands use the 8 m canvas. Player centers also need
+// clearance from the physical ropes, just outside the canvas.
 using UnityEngine;
 
 namespace Nemesis.Boxing
@@ -12,7 +12,9 @@ namespace Nemesis.Boxing
         public const float MidRange = 2.6f;
         public const float RopeBand = 1.0f;
         public const float CornerBand = 1.2f;
-        public const float Clamp = RingHalf - 0.15f; // bodies stay inside the ropes
+        public const float InnerRopeHalfExtent = 4.05f;
+        public const float BoxerRadius = 0.45f;
+        public const float Clamp = InnerRopeHalfExtent - BoxerRadius;
         public const float ClinchSeparation = 0.55f;
 
         public static float Distance(Vector2 a, Vector2 b)
