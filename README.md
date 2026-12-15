@@ -26,31 +26,38 @@
     <td align="center" width="50%">
       <img src="docs/media/fpp_combat.png" alt="First-Person KCD2 Rosette Combat" width="100%"/>
       <br/>
-      <sub><b>First-Person KCD2 Rosette Combat</b> — Blue gloves, 4-zone directional rosette, and Red Atom mid-guard.</sub>
+      <sub><b>First-Person KCD2 Rosette Combat</b> — Mirrored broadcast meters (<code>HP 100</code>, stamina, guard, round diamonds), 4-zone rosette, and aligned four-wall ropes.</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/media/tpp_arena.png" alt="3rd-Person Ring-Side View" width="100%"/>
       <br/>
-      <sub><b>3rd-Person Ring-Side View</b> — Both rigs in motion under the overhead spotlight ring.</sub>
+      <sub><b>3rd-Person Ring-Side View</b> — Rebaked Blue rig (distributed arm twist &amp; glove poses) vs. Red Atom with live TCP action telemetry.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/media/round_intro.png" alt="Animated Round Countdown and Callout" width="100%"/>
+      <br/>
+      <sub><b>Animated Round Countdown &amp; Callouts</b> — Per-round <code>3 · 2 · 1 · FIGHT!</code> banner, burst ring, bell cue, and best-of-3 round resets.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/media/pause_menu.png" alt="Updated Pause Menu with Display and Sensitivity Controls" width="100%"/>
+      <br/>
+      <sub><b>Redesigned Pause Menu (<code>ESC</code>)</b> — Live <code>FPP</code>/<code>3PP</code> camera toggle, <code>FULLSCREEN</code>/<code>WINDOWED</code> switch, mouse sensitivity slider, and rosette bindings sheet.</sub>
     </td>
   </tr>
 </table>
-
-<p align="center">
-  <img src="docs/media/scorecard_or_adapt.png" alt="Live Egocentric Token Telemetry and Phase 5 Adapt AI HUD" width="100%"/>
-  <br/>
-  <sub><b>Live Telemetry &amp; Phase 5 Adapt AI HUD</b> — Real-time 9-token turn stream, TCP RTT status, and <code>ADAPT AI (F9)</code> post-fight trigger.</sub>
-</p>
 
 ---
 
 ## Why Nemesis?
 
 - **Sub-10ms Local Gemma 3 1B (`Q4_K_M` GGUF):** A quantized `768.7 MB` Gemma 3 1B model runs locally via `llama.dll` CUDA (with automatic CPU fallback) and persistent KV-cache reuse, responding in **`6.25 ms` mean TCP RTT (`6.81 ms` p95)** well inside Unity's `220 ms` decision timeout and `0.45 s` combat tick cadence.
+- **Broadcast-Style Mirrored HUD & Best-of-3 Round Flow:** Rebuilt [`ArenaHud.cs`](Assets/Scripts/Boxing/ArenaHud.cs), [`FighterMeters.cs`](Assets/Scripts/Boxing/FighterMeters.cs), [`RoundIntroController.cs`](Assets/Scripts/Boxing/RoundIntroController.cs), [`PauseMenu.cs`](Assets/Scripts/Boxing/PauseMenu.cs), and [`MatchManager.cs`](Assets/Scripts/Boxing/MatchManager.cs) with mirrored HP/stamina/guard meters, round-win diamond pips, low-stamina/guard warnings, rope &amp; flank alerts, animated `3·2·1·FIGHT!` countdowns with burst-ring + synthesized audio cues ([`BoxingAudioController.cs`](Assets/Scripts/Boxing/BoxingAudioController.cs)), clean round resets, and an in-match controls &amp; sensitivity menu.
 - **63-Token Egocentric Combat Grammar:** Instead of free-form text, both Unity and Python speak a strict 63-token vocabulary (`<unused0>`–`<unused62>`, 9 tokens per turn across a `380`-token sliding window) paired with a 21-move legal logit mask — delivering **zero future-tick leakage** and **`0` illegal stamina moves**.
-- **KCD2-Inspired Directional Combat:** First- and third-person boxing built around a 4-zone directional rosette (`UP` / `DOWN` / `LEFT` / `RIGHT`), tap-vs-hold light/heavy strikes, charge-switch feints, green-shield perfect blocks/ripostes and master counters, directional slips/ducks, and continuous ring footwork.
-- **Post-Battle Adaptive Learning (Phase 5):** Fights logged by [`BoutRecorder.cs`](Assets/Scripts/Boxing/BoutRecorder.cs) feed an automated mistake-relabeling pass, 75/25 experience-replay `120`-step QLoRA update, weight merge, `Q4_K_M` re-quantization, and hot-reload back into the live TCP server — raising exploit counter rate from **`0.00%` to `88.90%`** and exploit win rate from **`0.00%` to `100.00%`** with **`0.00%` regression** on core bouts.
-- **Portable Single-EXE Setup & Fullscreen Support:** [`NemesisSetup.exe`](NemesisSetup.exe) (or [`launch_nemesis.bat`](launch_nemesis.bat) / [`launch_nemesis.ps1`](launch_nemesis.ps1)) automatically downloads the model from Hugging Face and provisions `llama.cpp` on a fresh Windows machine, with full `F11` / menu fullscreen-windowed switching and a resizable window.
+- **KCD2-Inspired Combat Inside Four-Wall Ring Containment:** First- and third-person boxing built around a 4-zone directional rosette (`UP` / `DOWN` / `LEFT` / `RIGHT`), tap-vs-hold light/heavy strikes, charge-switch feints, green-shield perfect blocks/ripostes and master counters, directional slips/ducks, rebaked Blue arm-twist &amp; glove poses ([`rebuild_phase6_rigs.py`](tools/blender/rebuild_phase6_rigs.py)), and aligned four-wall rope containment ([`RingGeometry.cs`](Assets/Scripts/Boxing/RingGeometry.cs)).
+- **Post-Battle Adaptive Learning (Phase 5):** Fights logged by [`BoutRecorder.cs`](Assets/Scripts/Boxing/BoutRecorder.cs) feed an automated mistake-relabeling pass, 75/25 experience-replay `120`-step QLoRA update, CPU **FP32** adapter merge ([`adapt_model.py`](ai_training/adaptive/adapt_model.py), [`merge_gemma3.py`](ai_training/export/merge_gemma3.py)), verified `Q4_K_M` re-quantization, and hot-reload back into the live TCP server — raising exploit counter rate from **`0.00%` to `88.90%`** and exploit win rate from **`0.00%` to `100.00%`** with **`0.00%` regression** on core bouts.
+- **Portable Single-EXE Setup & Fullscreen Support:** [`NemesisSetup.exe`](NemesisSetup.exe) (or [`launch_nemesis.bat`](launch_nemesis.bat) / [`launch_nemesis.ps1`](launch_nemesis.ps1)) automatically downloads the model from Hugging Face and provisions `llama.cpp` on a fresh Windows machine, with `F11` / menu fullscreen-windowed switching and a resizable window.
 
 ---
 
@@ -103,12 +110,12 @@ All model accuracy, latency, VRAM, and adaptation numbers below were directly me
 | :--- | :---: | :--- |
 | **`Q4_K_M` Live TCP RTT (CUDA)** | **`6.25 ms` mean / `6.81 ms` p95** | `7.01 ms` engine step, `2,204 MB` VRAM (`768.7 MB` GGUF) |
 | **`Q8_0` Live TCP RTT (CUDA)** | **`6.63 ms` mean / `7.21 ms` p95** | `7.16 ms` engine step, `3,204 MB` VRAM (`1,019.8 MB` GGUF) |
-| **Standalone Smoke (`NemesisSetup.exe --smoke`)** | **`10.23 ms` mean RTT @ `60.0 FPS`** | Live 20-turn standalone play (`528.1 FPS` in Unity Editor) |
+| **Standalone Smoke (`NemesisSetup.exe --smoke`)** | **`10.23`–`13.87 ms` mean RTT @ `60.0 FPS`** | Live 20-turn standalone play (`13.87 ms` on latest UI build; `528.1 FPS` in Unity Editor) |
 | **CPU-Only `Q4_K_M` (`n_gpu_layers=0`, `8` threads)** | **`47.15 ms` step latency** | `278.5 ms` 4-turn warmup; inside Unity's `220 ms` / `450 ms` tick budget |
 | **Phase 5 Exploit Win Rate (Before → After)** | **`0.00%` → `100.00%` (`+1.0000`)** | 120-step QLoRA with 75/25 replay mix |
 | **Phase 5 Counter Rate (Before → After)** | **`0.00%` → `88.90%` (`+0.8890`)** | Against scripted exploit bout |
 | **Phase 5 Core Retention (40-Bout Regression)** | **`67.50%` → `67.50%` (`+0.0000`)** | Zero catastrophic forgetting on general boxing pool |
-| **Phase 5 Adaptation Footprint & Timings** | **`1.77 GB` peak VRAM · `658.8 s` total** | `0.1 s` relabel + `402.9 s` QLoRA + `255.8 s` merge/quant; `6.64 ms` post-reload RTT (`12.44 ms` p95), `0` errors / `0` illegal moves |
+| **Phase 5 Adaptation Footprint & Timings** | **`1.77 GB` peak VRAM · `658.8 s` total** | BF16 report baseline (`0.1 s` relabel + `402.9 s` QLoRA + `255.8 s` merge/quant; `6.64 ms` post-reload RTT, `0` errors); FP32 merge update records `598.9 s` QLoRA + `289.6 s` CPU FP32 merge (`97.02%` top-1 agreement vs `0.99` gate in `phase5_merge_parity.json`) |
 
 ---
 
@@ -142,7 +149,7 @@ All bindings are verified directly against [`PlayerInputHandler.cs`](Assets/Scri
 | **Guard & Perfect Block** | Hold `RMB` (or `Ctrl` for low) · Tap `RMB` on green shield | High/low guard (`D_BLK_HI` / `D_BLK_LO`) · Perfect Block & riposte window on green flash |
 | **Slip / Duck / Perfect Dodge** | `Space + A` / `D` / `Ctrl` (or `Z` / `X` / `C`) | Directional slip (`D_SLIP_L` / `D_SLIP_R`) or `D_DUCK` · Perfect Dodge during green shield |
 | **FreeLook / Camera Toggle** | Hold `Alt` · `V` | Hold `Alt` to free-look; press `V` to switch First-Person (`FPP`) ↔ 3rd-Person (`3PP`) |
-| **Display & HUD** | `F11` (or `Alt+Enter`) · `H` · `Esc` | Toggle Fullscreen/Windowed (`F11`), toggle controls telemetry (`H`), Pause Menu (`Esc`) |
+| **Display & HUD** | `F11` (or `Alt+Enter`) · `H` · `Esc` | Toggle Fullscreen/Windowed (`F11`), toggle in-match bindings sheet (`H`), Pause Menu with `FPP`/`3PP`, sensitivity slider & controls (`Esc`) |
 | **Opponent Style & Adapt** | `F1`–`F4` · `F9` · `R` | `F1` Adaptive, `F2` Counter, `F3` Swarmer, `F4` Outboxer · `F9` Adapt AI · `R` Rematch when over |
 
 ---
@@ -234,7 +241,7 @@ Verified against [`Assets/Scripts/Boxing/BoxingVocab.cs`](Assets/Scripts/Boxing/
 Nemesis/
 ├── Assets/                     # Unity 6 (6000.6.10f1) scenes, rigs, audio, VFX & C# combat scripts
 │   ├── Scenes/                 # MainMenu.unity, Phase6_NemesisArena.unity, preview scenes
-│   └── Scripts/Boxing/         # PlayerInputHandler, MatchManager, BoxingVocab, BoutRecorder, etc.
+│   └── Scripts/Boxing/         # ArenaHud, FighterMeters, RoundIntroController, PauseMenu, MatchManager, etc.
 ├── boxing_sim/                 # Rule teacher simulator, 63-token grammar, bout generator & tests
 ├── ai_training/                # Training, evaluation, GGUF export, TCP inference server & Phase 5 QLoRA
 │   ├── adaptive/               # Post-battle relabeling, 75/25 replay QLoRA & hot-reload verification
