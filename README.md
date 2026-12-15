@@ -291,4 +291,5 @@ python -m ai_training.inference.server --model Q4_K_M --port 5055
 
 - **Authors:** **Chirag Prasad** (`1BG24AI020`) & **Jatin Gourav M J** (`1BG24AI032`) — BNM Institute of Technology (BNMIT), Bengaluru.
 - **Model Weights:** Hosted on Hugging Face at [`Kami0867/nemesis-gemma3-1b-boxing`](https://huggingface.co/Kami0867/nemesis-gemma3-1b-boxing).
+- **Full Download Link:** [`Nemesis_Full-setup.exe`](https://drive.google.com/file/d/1FHWKlXRWx6CBRZE7Kc7QwRd9m5V75X-H/view?usp=drive_link)
 - **License:** Released under the [MIT License](LICENSE).
